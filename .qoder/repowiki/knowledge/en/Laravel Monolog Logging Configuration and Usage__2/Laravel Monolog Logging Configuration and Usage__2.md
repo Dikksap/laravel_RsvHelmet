@@ -8,82 +8,72 @@ source_files:
     - config/logging.php
     - app/Services/ExternalBarangApiService.php
     - app/Services/ExternalBarangSyncService.php
-    - app/Console/Commands/SyncExternalBarangCommand.php
 ---
 
-## What system/approach is used
+## System Overview
 
-The application uses Laravel's built-in logging subsystem, which wraps the **Monolog** PHP library. There is no custom logger abstraction or third-party logging framework (e.g., Sentry, Bugsnag) configured — all log output goes through `Illuminate\Support\Facades\Log`.
+The application uses Laravel's built-in logging subsystem, which is backed by **Monolog**. There is no custom logger wrapper or dedicated logging package — all log output goes through `Illuminate\Support\Facades\Log`.
 
-## Key files and packages
+## Configuration (`config/logging.php`)
 
-- `config/logging.php` — central configuration defining channels, handlers, levels, and processors.
-- `app/Services/ExternalBarangApiService.php` — primary producer of structured logs via `Log::warning()` / `Log::error()` with contextual arrays.
-- `app/Services/ExternalBarangSyncService.php` — emits `Log::error()` for sync failures.
-- `app/Console/Commands/SyncExternalBarangCommand.php` — uses console-level `$this->info()` / `$this->error()` rather than the Log facade.
-- `storage/logs/laravel.log` — default file sink path.
+- Default channel: `stack`, composed from the comma-separated list in `LOG_STACK` (defaulting to `single`).
+- Deprecations channel defaults to `null` (no deprecation logs).
+- Defined channels:
+  - `stack` — aggregator over other channels via `LOG_STACK`.
+  - `single` — writes to `storage_path('logs/laravel.log')` with level from `LOG_LEVEL` (default `debug`) and `replace_placeholders => true`.
+  - `daily` — same path as `single`, rotated by `LOG_DAILY_DAYS` (default 14).
+  - `monthly` — same path, max 3 files.
+  - `slack` — webhook-based alerts at `critical` level; username/emoji/url come from `LOG_SLACK_WEBHOOK_URL`, `LOG_SLACK_USERNAME`, `LOG_SLACK_EMOJI`.
+  - `papertrail` — Monolog handler using `SyslogUdpHandler` with TLS connection string built from `PAPERTRAIL_URL` / `PAPERTRAIL_PORT`; includes `PsrLogMessageProcessor`.
+  - `stderr` — streams to `php://stderr` via `StreamHandler`; also uses `PsrLogMessageProcessor`.
+  - `syslog` — facility from `LOG_SYSLOG_FACILITY` (default `LOG_USER`).
+  - `errorlog` — PHP errorlog driver.
+  - `null` — `NullHandler` sink for discarding logs.
+  - `emergency` — fallback emergency writer to `storage/logs/laravel.log`.
 
-## Architecture and conventions
+All file-based channels set `replace_placeholders => true`, enabling Laravel's `{message}` placeholder substitution in log messages.
 
-### Channels
+## Runtime Usage
 
-`config/logging.php` defines these channels:
+Logging is used only in two service classes under `app/Services/`:
 
-| Channel | Driver | Sink | Level | Notes |
-|---|---|---|---|---|
-| `stack` | stack | composed from `LOG_STACK` env var (default `'single'`) | per child channel | Aggregator; defaults to single-file sink. |
-| `single` | single | `storage_path('logs/laravel.log')` | `env('LOG_LEVEL', 'debug')` | Default development sink. |
-| `daily` | daily | same path, rotated by `LOG_DAILY_DAYS` (default 14) | debug | Intended for production rotation. |
-| `monthly` | monthly | same path, max 3 files | debug | Alternative rotation strategy. |
-| `slack` | slack | webhook URL | critical | Only critical-level alerts reach Slack. |
-| `papertrail` | monolog + SyslogUdpHandler | TLS connection to `PAPERTRAIL_URL:PORT` | debug | Uses `PsrLogMessageProcessor`. |
-| `stderr` | monolog + StreamHandler | `php://stderr` | debug | Structured via `PsrLogMessageProcessor`. |
-| `syslog` | syslog | OS syslog facility | debug | Facility configurable via `LOG_SYSLOG_FACILITY`. |
-| `errorlog` | errorlog | PHP error_log | debug | Fallback sink. |
-| `null` | monolog + NullHandler | discard | — | Used for deprecations (`LOG_DEPRECATIONS_CHANNEL`). |
-| `emergency` | single | `storage_path('logs/laravel.log')` | — | Emergency-only channel. |
+- `ExternalBarangApiService` — logs HTTP failures against the external barang API:
+  - `Log::warning(...)` when a response is not successful (includes `status`, `body`).
+  - `Log::error(...)` on exception during `getBarangList`, `getBarangDetail`, and `getRekapVariant` (includes `error` message).
+- `ExternalBarangSyncService` — logs per-unit sync failures inside the outer loop of `sync()`:
+  - `Log::error(...)` with `kodeBarang` and `error` message when recording an inventory movement fails.
 
-### Levels
+Both use the `Illuminate\Support\Facades\Log` facade directly; there is no custom logger class, PSR-3 adapter, or structured-context helper.
 
-- The effective level is read from `LOG_LEVEL` (defaults to `debug`).
-- Slack channel is pinned to `critical`, so only severe failures trigger notifications.
-- Deprecation logging is disabled by default (`LOG_DEPRECATIONS_CHANNEL` → `null`).
+## Log Levels Observed
 
-### Structured fields
+| Level | Where | Context |
+|-------|-------|---------|
+| `warning` | `ExternalBarangApiService::getBarangList` | Non-2xx HTTP response from external API |
+| `error` | `ExternalBarangApiService` methods | Exceptions thrown while calling external API |
+| `error` | `ExternalBarangSyncService::sync` | Exception while persisting a synced unit to the database |
 
-Structured logging is done by passing a second array argument to `Log::warning()` / `Log::error()`. Observed context keys include:
+No `info`, `debug`, `notice`, `alert`, or `critical` calls appear in the codebase.
 
-- `external_id` — external item identifier.
-- `item_id` — internal item ID.
-- `warehouse_id` — warehouse involved in the operation.
-- `batch_id` — production batch being reconciled.
-- `message` — human-readable description.
+## Structured Fields
 
-Example from `ExternalBarangApiService.php`:
-```php
-Log::error('ExternalBarangApiService: Error koneksi ke API barang', [
-    'external_id' => $externalId,
-    'item_id'     => $itemId,
-]);
-```
+Log messages carry associative arrays as context payloads. The fields observed so far are:
 
-The `papertrail` and `stderr` channels register `Monolog\Processor\PsrLogMessageProcessor`, which converts placeholder-style messages into structured JSON suitable for centralized log aggregation.
+- `status`, `body` — HTTP status and response body on failed external API calls.
+- `error` — exception message text.
+- `kodeBarang` — external item code being processed.
 
-### Console vs HTTP logging
+There is no centralized schema or serializer for these fields; each call site defines its own payload shape.
 
-- Console commands (`SyncExternalBarangCommand`) use Laravel's console helpers (`$this->info()`, `$this->error()`) for user-facing progress and errors — these go to the console, not the file logger.
-- Service-layer code uses the `Log` facade for persistent diagnostics.
+## Sinks and Routing
 
-### Filament UI feedback
+- The default stack resolves to the `single` channel unless `LOG_STACK` overrides it.
+- A separate `browser.log` file exists under `storage/logs/`, but no channel in `config/logging.php` targets it — it is likely produced by a browser-side logger or a third-party package rather than the configured Monolog stack.
+- No custom processors, formatters, or middleware are registered beyond the stock Laravel setup.
 
-Filament pages use notification builders (e.g., `->warning()`, `->info()`) for user-visible messages; these are distinct from server-side log entries and are not routed through the logging subsystem.
+## Conventions and Constraints
 
-## Conventions and constraints
-
-1. **All persistent application logs go through `Illuminate\Support\Facades\Log`** — observed in `ExternalBarangApiService` and `ExternalBarangSyncService`; no direct Monolog usage exists in application code.
-2. **Contextual data is passed as an associative array** as the second argument to `Log::warning()` / `Log::error()`, never via string interpolation inside the message body.
-3. **Channel selection is environment-driven**: `LOG_CHANNEL` selects the default channel, `LOG_STACK` selects child channels for the stack aggregator, and `LOG_LEVEL` controls verbosity across channels.
-4. **Production rotation should use the `daily` channel** (with `LOG_DAILY_DAYS` controlling retention); the `single` channel is the development default and does not rotate.
-5. **Only `critical`-level events reach Slack** because the slack channel hardcodes `level => env('LOG_LEVEL', 'critical')`.
-6. **Deprecation warnings are suppressed** by default since `LOG_DEPRECATIONS_CHANNEL` defaults to `null`.
-7. **Console progress is emitted via console helpers**, not the Log facade, keeping interactive CLI output separate from server-side logs.
+- All log entries go through `Illuminate\Support\Facades\Log`; no alternative logger is instantiated.
+- Message strings are human-readable Indonesian/English phrases prefixed with the originating class name (e.g. `ExternalBarangApiService: ...`, `ExternalBarangSyncService: ...`), making them searchable by source.
+- Error contexts include the minimal failing identifier (`kodeBarang`, `error`) plus any immediately relevant data (`status`, `body`).
+- Placeholder replacement is enabled globally via `replace_placeholders => true` on every file-based channel.

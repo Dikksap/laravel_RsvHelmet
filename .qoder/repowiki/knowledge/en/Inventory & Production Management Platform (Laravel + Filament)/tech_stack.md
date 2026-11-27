@@ -1,1 +1,1 @@
-Laravel (PHP) + Filament v3 admin framework; Blade views; Livewire for the public item-request form; Vite for asset compilation; PHPUnit for tests; Docker + Nginx for production deployment.
+Laravel framework with Filament v3 admin panel, Livewire for interactive forms, dompdf for A4 Surat Jalan PDFs, and Vite for asset building; PHP 8.x with MySQL/MariaDB as the primary datastore.

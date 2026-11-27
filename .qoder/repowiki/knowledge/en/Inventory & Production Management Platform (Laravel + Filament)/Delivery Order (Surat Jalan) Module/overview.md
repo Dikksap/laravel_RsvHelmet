@@ -1,0 +1,1 @@
+End-to-end delivery order feature that creates draft outbound documents, records stock-out movements on ship, supports cancellation with stock reversal, and prints an A4 Surat Jalan PDF.

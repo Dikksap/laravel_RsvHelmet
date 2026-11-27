@@ -1,1 +1,1 @@
-Laravel application exposing inventory, BOM, production-batch, stock-opname, item-request, and vendor domains through a Filament admin panel backed by Eloquent models and domain services.
+Laravel application providing a Filament admin panel for inventory, production batches, item requests, stock opnames, and delivery orders backed by Eloquent models and domain services.

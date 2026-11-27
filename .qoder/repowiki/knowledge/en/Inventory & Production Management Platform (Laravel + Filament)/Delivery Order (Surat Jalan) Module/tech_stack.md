@@ -1,0 +1,1 @@
+Laravel Eloquent + Filament v3 resources/pages/relation-managers; Barryvdh\DomPDF facade for A4 PDF generation; Livewire-based Filament action testing via `Filament\Actions\Testing\TestAction`.

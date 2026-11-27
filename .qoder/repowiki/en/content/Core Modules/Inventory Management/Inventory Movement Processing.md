@@ -4,13 +4,18 @@
 **Referenced Files in This Document**   
 - [InventoryMovement.php](file://app/Models/InventoryMovement.php)
 - [StockMovementService.php](file://app/Services/StockMovementService.php)
+- [Delivery.php](file://app/Models/Delivery.php)
+- [DeliveryService.php](file://app/Services/DeliveryService.php)
+- [2026_11_27_000003_add_delivery_id_to_inventory_movements_table.php](file://database/migrations/2026_11_27_000003_add_delivery_id_to_inventory_movements_table.php)
 - [Vendor.php](file://app/Models/Vendor.php)
 - [InventoryMovementResource.php](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php)
 - [InventoryBalanceResource.php](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php)
 - [StockCard.php](file://app/Filament/Pages/StockCard.php)
 - [ListInventoryMovements.php](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php)
+- [MovementsRelationManager.php](file://app/Filament/Resources/Deliveries/RelationManagers/MovementsRelationManager.php)
 - [StockMovementTest.php](file://tests/Feature/StockMovementTest.php)
 - [MassStockTransferTest.php](file://tests/Feature/MassStockTransferTest.php)
+- [DeliveryTest.php](file://tests/Feature/DeliveryTest.php)
 - [2026_11_26_000003_add_vendor_id_to_inventory_movements_table.php](file://database/migrations/2026_11_26_000003_add_vendor_id_to_inventory_movements_table.php)
 </cite>
 
@@ -23,6 +28,7 @@
 - Enhanced external production output integration with batch and variant selection
 - **Added vendor tracking for purchase transactions with foreign key relationship and restrictive delete behavior**
 - **Implemented conditional form visibility for incoming purchase types with vendor field**
+- **Added delivery_id foreign key relationship for traceability between inventory movements and their originating deliveries**
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -30,25 +36,26 @@
 3. [Core Components](#core-components)
 4. [Architecture Overview](#architecture-overview)
 5. [Detailed Component Analysis](#detailed-component-analysis)
-6. [Vendor Tracking Integration](#vendor-tracking-integration)
-7. [Production Batch Integration](#production-batch-integration)
-8. [Bulk Transfer Operations](#bulk-transfer-operations)
-9. [Enhanced Filtering Capabilities](#enhanced-filtering-capabilities)
-10. [Dependency Analysis](#dependency-analysis)
-11. [Performance Considerations](#performance-considerations)
-12. [Troubleshooting Guide](#troubleshooting-guide)
-13. [Conclusion](#conclusion)
+6. [Delivery Traceability Integration](#delivery-traceability-integration)
+7. [Vendor Tracking Integration](#vendor-tracking-integration)
+8. [Production Batch Integration](#production-batch-integration)
+9. [Bulk Transfer Operations](#bulk-transfer-operations)
+10. [Enhanced Filtering Capabilities](#enhanced-filtering-capabilities)
+11. [Dependency Analysis](#dependency-analysis)
+12. [Performance Considerations](#performance-considerations)
+13. [Troubleshooting Guide](#troubleshooting-guide)
+14. [Conclusion](#conclusion)
 
 ## Introduction
-This document explains how inventory movement processing works in the system. It focuses on the `InventoryMovement` model, which records every stock transaction, and the `StockMovementService`, which validates, creates, and processes movements such as purchases, production output, material consumption, warehouse transfers, adjustments, and deletions. The system now features enhanced production batch integration with automatic material consumption, comprehensive bulk transfer operations, improved filtering capabilities, and vendor tracking for purchase transactions to provide complete supply chain traceability.
+This document explains how inventory movement processing works in the system. It focuses on the `InventoryMovement` model, which records every stock transaction, and the `StockMovementService`, which validates, creates, and processes movements such as purchases, production output, material consumption, warehouse transfers, adjustments, deletions, and delivery-related transactions. The system now features enhanced production batch integration with automatic material consumption, comprehensive bulk transfer operations, improved filtering capabilities, vendor tracking for purchase transactions, and delivery traceability for complete supply chain visibility.
 
 ## Project Structure
 The inventory movement domain is implemented across:
-- A core Eloquent model for movement records with enhanced relationships including vendor tracking.
+- A core Eloquent model for movement records with enhanced relationships including delivery and vendor tracking.
 - A service layer that encapsulates business rules, balance updates, and complex workflows.
-- Database migrations defining the movement schema and vendor relationships with restrictive delete behavior.
+- Database migrations defining the movement schema and foreign key relationships with proper constraints.
 - Filament resources providing user-facing forms, tables, filters, and conditional field visibility.
-- Feature tests validating movement behavior, vendor tracking, transfers, production consumption, and UI flows.
+- Feature tests validating movement behavior, delivery traceability, vendor tracking, transfers, production consumption, and UI flows.
 
 ```mermaid
 graph TB
@@ -57,59 +64,68 @@ Service --> Movement["InventoryMovement Model"]
 Service --> Balance["InventoryBalance Model"]
 Movement --> Item["Item"]
 Movement --> Warehouse["Warehouse"]
+Movement --> Delivery["Delivery"]
 Movement --> Vendor["Vendor"]
 Movement --> Batch["ProductionBatch"]
 Movement --> Request["ItemRequest"]
 Movement --> Opname["StockOpname"]
 BulkActions["Bulk Transfer Actions"] --> Service
 ExternalAPI["External API Integration"] --> Service
+DeliveryService["DeliveryService"] --> Movement
 ```
 
 **Diagram sources**
 - [InventoryMovementResource.php:45-59](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L45-L59)
 - [InventoryBalanceResource.php:43-57](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L43-L57)
 - [StockMovementService.php:16-17](file://app/Services/StockMovementService.php#L16-L17)
+- [DeliveryService.php:15-16](file://app/Services/DeliveryService.php#L15-L16)
 
 **Section sources**
-- [InventoryMovement.php:1-202](file://app/Models/InventoryMovement.php#L1-L202)
-- [StockMovementService.php:1-401](file://app/Services/StockMovementService.php#L1-L401)
+- [InventoryMovement.php:1-212](file://app/Models/InventoryMovement.php#L1-L212)
+- [StockMovementService.php:1-402](file://app/Services/StockMovementService.php#L1-L402)
 - [InventoryMovementResource.php:1-602](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L1-L602)
 - [InventoryBalanceResource.php:1-445](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L1-L445)
 
 ## Core Components
-- `InventoryMovement`: Represents a single stock change with type, item, warehouse, quantity, timestamps, references, optional links to production batches, stock opnames, item requests, parent movements, transfer groups, and vendors for purchase tracking.
+- `InventoryMovement`: Represents a single stock change with type, item, warehouse, quantity, timestamps, references, optional links to production batches, stock opnames, item requests, parent movements, transfer groups, vendors for purchase tracking, and deliveries for outbound traceability.
 - `StockMovementService`: Encapsulates validation, creation, transfer logic, production output handling, batch operations, reversal, and safe deletion.
+- `DeliveryService`: Manages delivery lifecycle and creates inventory movements with delivery traceability.
 - `InventoryBalance`: Tracks current stock per item and warehouse; updated atomically by the service.
 - `ProductionBatch`: Provides batch context for production output and material warehouse selection.
 - `ItemRequest`: Links movements to approved or processed item requests.
+- `Delivery`: Represents outbound shipments with associated inventory movements.
 - `Vendor`: Represents suppliers for purchase transactions with active/inactive status management.
 
 Key responsibilities:
-- Record incoming and outgoing movements safely with vendor attribution for purchases.
+- Record incoming and outgoing movements safely with vendor attribution for purchases and delivery linkage for outbound shipments.
 - Enforce positive quantities and non-negative balances.
 - Create paired transfer movements with grouping.
 - Automatically consume materials based on active item components when recording production output.
 - Support deletion with full reversal and group-aware cleanup.
 - Handle bulk operations across multiple items and warehouses.
 - Track purchase transactions with vendor information and restrict inactive vendor selection.
+- Maintain delivery traceability through foreign key relationships for complete outbound shipment tracking.
 
 **Section sources**
 - [InventoryMovement.php:13-100](file://app/Models/InventoryMovement.php#L13-L100)
 - [StockMovementService.php:16-60](file://app/Services/StockMovementService.php#L16-L60)
+- [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
 - [Vendor.php:11-31](file://app/Models/Vendor.php#L11-L31)
 
 ## Architecture Overview
-The movement lifecycle flows through the Filament resource into the service, which persists an `InventoryMovement` and updates `InventoryBalance`. Purchase transactions include vendor attribution, while production output may create additional child movements for material consumption. Transfers create paired out/in movements grouped by UUID. Bulk transfers handle multiple items efficiently. Deletion reverses deltas and removes related movements.
+The movement lifecycle flows through the Filament resource into the service, which persists an `InventoryMovement` and updates `InventoryBalance`. Purchase transactions include vendor attribution, while delivery shipments create outbound movements linked to the originating delivery. Production output may create additional child movements for material consumption. Transfers create paired out/in movements grouped by UUID. Bulk transfers handle multiple items efficiently. Deletion reverses deltas and removes related movements.
 
 ```mermaid
 sequenceDiagram
 participant User as "User"
 participant Resource as "InventoryMovementResource"
+participant DeliveryService as "DeliveryService"
 participant BulkAction as "Bulk Transfer Action"
 participant Service as "StockMovementService"
 participant DB as "Database"
 participant Balance as "InventoryBalance"
 participant Movement as "InventoryMovement"
+participant Delivery as "Delivery"
 participant Vendor as "Vendor"
 User->>Resource : Submit movement form
 Resource->>Service : record(attributes)
@@ -118,6 +134,10 @@ Service->>Movement : Create movement with vendor (if purchase)
 Service->>Balance : Apply delta (incoming/outgoing)
 Balance-->>Service : Updated balance
 Service-->>Resource : Movement instance
+User->>DeliveryService : Ship delivery
+DeliveryService->>Service : record(out_delivery with delivery_id)
+Service->>Movement : Create delivery-linked movement
+DeliveryService->>Delivery : Update status to shipped
 User->>BulkAction : Select multiple items
 BulkAction->>Service : transferMany(attributes)
 Service->>DB : Process all items in transaction
@@ -128,22 +148,23 @@ Service-->>BulkAction : Results summary
 - [InventoryMovementResource.php:61-285](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L61-L285)
 - [InventoryBalanceResource.php:230-419](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L230-L419)
 - [StockMovementService.php:23-60](file://app/Services/StockMovementService.php#L23-L60)
+- [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
 
 ## Detailed Component Analysis
 
 ### InventoryMovement Model
-The model defines movement types, direction helpers, labels, and relationships including vendor tracking.
+The model defines movement types, direction helpers, labels, and relationships including delivery and vendor tracking.
 
 - Movement types:
   - Incoming: purchase, production output, transfer-in, adjustment-in.
-  - Outgoing: production consumption, other-out, transfer-out, adjustment-out.
+  - Outgoing: production consumption, other-out, delivery-out, transfer-out, adjustment-out.
 - Direction helpers:
   - `isIncoming()` classifies movement direction.
   - `isOutgoingType()` checks if a given type is outgoing.
 - Signed quantity:
   - `getSignedQuantityAttribute()` returns negative values for outgoing movements.
 - Relationships:
-  - Belongs to item, warehouse, production batch, stock opname, item request, creator user, and vendor.
+  - Belongs to item, warehouse, production batch, stock opname, item request, creator user, vendor, and delivery.
   - Parent-child relationship via `parent_movement_id` for automatic material consumption lines.
   - Transfer grouping via `transfer_group_id`.
 
@@ -157,6 +178,7 @@ class InventoryMovement {
 +int production_batch_id
 +int stock_opname_id
 +int item_request_id
++int delivery_id
 +int vendor_id
 +string transfer_group_id
 +int parent_movement_id
@@ -176,6 +198,7 @@ class Warehouse
 class ProductionBatch
 class StockOpname
 class ItemRequest
+class Delivery
 class Vendor
 class User
 InventoryMovement --> Item : "belongsTo"
@@ -183,6 +206,7 @@ InventoryMovement --> Warehouse : "belongsTo"
 InventoryMovement --> ProductionBatch : "belongsTo"
 InventoryMovement --> StockOpname : "belongsTo"
 InventoryMovement --> ItemRequest : "belongsTo"
+InventoryMovement --> Delivery : "belongsTo"
 InventoryMovement --> Vendor : "belongsTo"
 InventoryMovement --> User : "creator"
 InventoryMovement --> InventoryMovement : "parentMovement / childMovements"
@@ -190,11 +214,11 @@ InventoryMovement --> InventoryMovement : "parentMovement / childMovements"
 
 **Diagram sources**
 - [InventoryMovement.php:28-100](file://app/Models/InventoryMovement.php#L28-L100)
-- [InventoryMovement.php:105-201](file://app/Models/InventoryMovement.php#L105-L201)
+- [InventoryMovement.php:105-211](file://app/Models/InventoryMovement.php#L105-L211)
 
 **Section sources**
 - [InventoryMovement.php:33-50](file://app/Models/InventoryMovement.php#L33-L50)
-- [InventoryMovement.php:105-201](file://app/Models/InventoryMovement.php#L105-L201)
+- [InventoryMovement.php:105-211](file://app/Models/InventoryMovement.php#L105-L211)
 
 ### StockMovementService Methods
 
@@ -203,7 +227,7 @@ InventoryMovement --> InventoryMovement : "parentMovement / childMovements"
 - Persists movement within a database transaction.
 - Applies signed delta to `InventoryBalance`.
 - Defaults timestamp and creator when not provided.
-- Supports vendor attribution for purchase transactions.
+- Supports vendor attribution for purchase transactions and delivery linkage for outbound shipments.
 
 Validation rules:
 - Quantity must be greater than zero.
@@ -289,10 +313,103 @@ ReverseGroup --> End(["Done"])
 **Section sources**
 - [StockMovementService.php:296-344](file://app/Services/StockMovementService.php#L296-L344)
 
+## Delivery Traceability Integration
+
+### Delivery Relationship and Foreign Key Constraints
+The system now includes comprehensive delivery traceability for outbound shipments:
+
+- **Foreign Key Relationship**: `delivery_id` column added to `inventory_movements` table with null-on-delete behavior.
+- **Model Relationship**: `InventoryMovement` has a `belongsTo(Delivery::class)` relationship.
+- **Delivery Model**: Includes `hasMany(InventoryMovement::class)` relationship for bidirectional access.
+- **Null-on-D Delete Behavior**: Allows delivery deletion without cascading to movements, maintaining audit trail integrity.
+
+Database schema changes:
+- Added `delivery_id` nullable foreign key column after `item_request_id`.
+- Configured `nullOnDelete()` to preserve movement history even if delivery is deleted.
+- Maintains referential integrity while allowing null values for non-delivery transactions.
+
+```mermaid
+erDiagram
+INVENTORY_MOVEMENTS ||--o{ DELIVERIES : belongs_to
+DELIVERIES ||--o{ INVENTORY_MOVEMENTS : has_many
+INVENTORY_MOVEMENTS {
+int id PK
+int delivery_id FK
+string type
+decimal quantity
+}
+DELIVERIES {
+int id PK
+string code
+string recipient_name
+string status
+}
+```
+
+**Diagram sources**
+- [2026_11_27_000003_add_delivery_id_to_inventory_movements_table.php:14-20](file://database/migrations/2026_11_27_000003_add_delivery_id_to_inventory_movements_table.php#L14-L20)
+- [InventoryMovement.php:91-94](file://app/Models/InventoryMovement.php#L91-L94)
+- [Delivery.php:79-82](file://app/Models/Delivery.php#L79-L82)
+
+### Delivery Shipment Workflow
+When a delivery is shipped, the system automatically creates inventory movements with delivery traceability:
+
+- **Automatic Movement Creation**: `DeliveryService::ship()` creates outbound movements for each delivery line.
+- **Delivery Linkage**: Each movement is linked to its originating delivery via `delivery_id`.
+- **Reference Propagation**: Delivery code is used as movement reference for easy cross-referencing.
+- **Status Management**: Delivery status transitions from draft to shipped upon successful movement creation.
+- **Cancellation Support**: Cancelled deliveries reverse their associated movements.
+
+Business logic highlights:
+- Uses `TYPE_OUT_DELIVERY` for delivery-related movements.
+- Sets occurrence timestamp consistently across all delivery movements.
+- Includes recipient name in movement notes for context.
+- Validates stock availability before creating movements.
+- Maintains atomicity through database transactions.
+
+```mermaid
+sequenceDiagram
+participant DeliveryService as "DeliveryService"
+participant StockService as "StockMovementService"
+participant Movement as "InventoryMovement"
+participant Delivery as "Delivery"
+DeliveryService->>DeliveryService : Validate delivery and stock
+DeliveryService->>StockService : record(out_delivery with delivery_id)
+StockService->>Movement : Create movement with delivery_id
+StockService->>Movement : Set reference = delivery.code
+StockService->>Delivery : Update status to shipped
+DeliveryService->>DeliveryService : Set shipped_at and shipped_by
+```
+
+**Diagram sources**
+- [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
+- [StockMovementService.php:23-60](file://app/Services/StockMovementService.php#L23-L60)
+
+**Section sources**
+- [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
+- [DeliveryTest.php:78-85](file://tests/Feature/DeliveryTest.php#L78-L85)
+
+### Delivery Relation Manager
+The Filament interface provides comprehensive delivery-to-movement traceability:
+
+- **Relation Manager**: Dedicated view showing all movements associated with a delivery.
+- **Movement Details**: Displays movement type, item details, quantity, warehouse, and reference.
+- **Audit Trail**: Shows creator information and timestamps for complete traceability.
+- **Bidirectional Navigation**: Easy navigation from delivery to movements and vice versa.
+
+Interface features:
+- Automatic loading of delivery-associated movements.
+- Formatted display of movement types with color coding.
+- Searchable and sortable columns for efficient data exploration.
+- Integration with delivery status and workflow.
+
+**Section sources**
+- [MovementsRelationManager.php:10-47](file://app/Filament/Resources/Deliveries/RelationManagers/MovementsRelationManager.php#L10-L47)
+
 ## Vendor Tracking Integration
 
 ### Vendor Relationship and Foreign Key Constraints
-The system now includes comprehensive vendor tracking for purchase transactions:
+The system includes comprehensive vendor tracking for purchase transactions:
 
 - **Foreign Key Relationship**: `vendor_id` column added to `inventory_movements` table with restrictive delete behavior.
 - **Model Relationship**: `InventoryMovement` has a `belongsTo(Vendor::class)` relationship.
@@ -324,7 +441,7 @@ boolean is_active
 
 **Diagram sources**
 - [2026_11_26_000003_add_vendor_id_to_inventory_movements_table.php:11-17](file://database/migrations/2026_11_26_000003_add_vendor_id_to_inventory_movements_table.php#L11-L17)
-- [InventoryMovement.php:88-91](file://app/Models/InventoryMovement.php#L88-L91)
+- [InventoryMovement.php:96-99](file://app/Models/InventoryMovement.php#L96-L99)
 - [Vendor.php:27-31](file://app/Models/Vendor.php#L27-L31)
 
 ### Conditional Form Visibility
@@ -502,6 +619,7 @@ Filter["Filters"] --> Type["Movement Type"]
 Filter --> Warehouse["Warehouse"]
 Filter --> Item["Item"]
 Filter --> Vendor["Vendor"]
+Filter --> Delivery["Delivery"]
 Filter --> Batch["Production Batch"]
 Filter --> Status["Stock Status"]
 ```
@@ -517,20 +635,22 @@ Filter --> Status["Stock Status"]
 - [InventoryBalanceResource.php:82-101](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L82-L101)
 
 ## Dependency Analysis
-The service depends on models and uses transactions to ensure consistency. The resource depends on the service for persistence and validation. Tests validate both programmatic and UI-driven flows. The bulk transfer system integrates with the Filament framework for user interaction. Vendor tracking adds another dependency layer for purchase transaction management.
+The service depends on models and uses transactions to ensure consistency. The resource depends on the service for persistence and validation. Tests validate both programmatic and UI-driven flows. The bulk transfer system integrates with the Filament framework for user interaction. Vendor tracking adds another dependency layer for purchase transaction management. Delivery traceability provides outbound shipment tracking capabilities.
 
 ```mermaid
 graph LR
 Resource["InventoryMovementResource"] --> Service["StockMovementService"]
 BulkResource["InventoryBalanceResource"] --> Service
+DeliveryService["DeliveryService"] --> Service
 Service --> Movement["InventoryMovement"]
 Service --> Balance["InventoryBalance"]
 Movement --> Item["Item"]
 Movement --> Warehouse["Warehouse"]
+Movement --> Delivery["Delivery"]
 Movement --> Vendor["Vendor"]
 Movement --> Batch["ProductionBatch"]
 Movement --> Request["ItemRequest"]
-Tests["StockMovementTest / MassStockTransferTest"] --> Service
+Tests["StockMovementTest / MassStockTransferTest / DeliveryTest"] --> Service
 Tests --> Resource
 Tests --> BulkResource
 ```
@@ -539,11 +659,13 @@ Tests --> BulkResource
 - [InventoryMovementResource.php:45-59](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L45-L59)
 - [InventoryBalanceResource.php:43-57](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L43-L57)
 - [StockMovementService.php:16-17](file://app/Services/StockMovementService.php#L16-L17)
+- [DeliveryService.php:15-16](file://app/Services/DeliveryService.php#L15-L16)
 
 **Section sources**
 - [StockMovementService.php:16-60](file://app/Services/StockMovementService.php#L16-L60)
 - [InventoryMovementResource.php:45-59](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L45-L59)
 - [InventoryBalanceResource.php:43-57](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L43-L57)
+- [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
 
 ## Performance Considerations
 - Transactions: All movement creation, transfer, and deletion operations use database transactions to maintain consistency.
@@ -553,6 +675,7 @@ Tests --> BulkResource
 - Bulk Operations: Bulk transfers process items efficiently by grouping by origin warehouse and using single transactions.
 - Query Optimization: Filters use eager loading and indexed relationships for optimal performance.
 - **Vendor Queries**: Active vendor filtering reduces query overhead in forms while maintaining full vendor access in reports.
+- **Delivery Queries**: Null-safe delivery relationships maintain performance for non-delivery movements.
 
 Recommendations:
 - Keep movement queries scoped by item, warehouse, and date ranges for optimal performance.
@@ -560,6 +683,7 @@ Recommendations:
 - Monitor lock contention under high concurrency and consider queueing heavy background jobs if needed.
 - Leverage the bulk transfer system for large-scale warehouse reorganizations.
 - Utilize vendor filtering for supply chain analysis and reporting.
+- Use delivery traceability for outbound shipment auditing and reconciliation.
 
 ## Troubleshooting Guide
 Common issues and resolutions:
@@ -590,6 +714,12 @@ Common issues and resolutions:
 - **Vendor deletion prevention**:
   - Cause: Trying to delete vendor with associated purchase transactions.
   - Resolution: Remove or reassign purchase transactions before deleting vendor.
+- **Delivery shipment failures**:
+  - Cause: Insufficient stock for delivery items.
+  - Resolution: Check stock levels and adjust delivery quantities.
+- **Delivery cancellation issues**:
+  - Cause: Attempting to cancel already cancelled delivery.
+  - Resolution: Verify delivery status before attempting cancellation.
 
 Evidence from tests:
 - Outgoing movement rejection when stock is insufficient.
@@ -600,6 +730,8 @@ Evidence from tests:
 - **Inactive vendor cannot be selected for new purchase transactions**.
 - **Changing transaction type does not save hidden vendor field**.
 - **Transactions can be filtered by vendor even when inactive**.
+- **Delivery shipments create movements with correct delivery_id linkage**.
+- **Delivery cancellation reverses associated movements**.
 
 **Section sources**
 - [StockMovementService.php:321-344](file://app/Services/StockMovementService.php#L321-L344)
@@ -610,6 +742,7 @@ Evidence from tests:
 - [StockMovementTest.php:230-250](file://tests/Feature/StockMovementTest.php#L230-L250)
 - [StockMovementTest.php:252-277](file://tests/Feature/StockMovementTest.php#L252-L277)
 - [StockMovementTest.php:279-290](file://tests/Feature/StockMovementTest.php#L279-L290)
+- [DeliveryTest.php:78-85](file://tests/Feature/DeliveryTest.php#L78-L85)
 
 ## Conclusion
-The inventory movement system centers on a robust `InventoryMovement` model and a comprehensive `StockMovementService`. Recent enhancements include sophisticated production batch integration with automatic material consumption and external API support, comprehensive bulk transfer operations for efficient multi-item warehouse management, improved filtering capabilities for better data exploration, and comprehensive vendor tracking for purchase transactions. The vendor tracking feature provides complete supply chain traceability with foreign key relationships, restrictive delete behavior, and conditional form visibility. The system enforces strict validation, supports complex workflows like production output with automatic material consumption, and ensures data integrity through transactions and locking. The Filament integration offers intuitive forms, tables, and bulk actions, while feature tests confirm correctness across single and batch operations. With clear audit fields, indexed queries, enhanced user interfaces, and vendor attribution capabilities, the system provides reliable tracking, reporting, and operational capabilities for all stock transactions.
+The inventory movement system centers on a robust `InventoryMovement` model and a comprehensive `StockMovementService`. Recent enhancements include sophisticated production batch integration with automatic material consumption and external API support, comprehensive bulk transfer operations for efficient multi-item warehouse management, improved filtering capabilities for better data exploration, comprehensive vendor tracking for purchase transactions, and delivery traceability for complete outbound shipment tracking. The delivery traceability feature provides end-to-end visibility from delivery documents to inventory movements with foreign key relationships and null-on-delete behavior that preserves audit trails. The vendor tracking feature provides complete supply chain traceability with foreign key relationships, restrictive delete behavior, and conditional form visibility. The system enforces strict validation, supports complex workflows like production output with automatic material consumption and delivery shipping with automatic movement creation, and ensures data integrity through transactions and locking. The Filament integration offers intuitive forms, tables, and bulk actions, while feature tests confirm correctness across single and batch operations. With clear audit fields, indexed queries, enhanced user interfaces, vendor attribution capabilities, and delivery traceability, the system provides reliable tracking, reporting, and operational capabilities for all stock transactions throughout the complete supply chain.

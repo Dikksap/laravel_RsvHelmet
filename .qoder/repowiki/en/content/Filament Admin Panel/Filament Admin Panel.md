@@ -27,15 +27,28 @@
 - [warehouse-stock-detail.blade.php](file://resources/views/filament/pages/warehouse-stock-detail.blade.php)
 - [inventory-balance-summary.blade.php](file://resources/views/filament/pages/inventory-balance-summary.blade.php)
 - [stock-card.blade.php](file://resources/views/filament/pages/stock-card.blade.php)
+- [DeliveryResource.php](file://app/Filament/Resources/Deliveries/DeliveryResource.php)
+- [CreateDelivery.php](file://app/Filament/Resources/Deliveries/Pages/CreateDelivery.php)
+- [ListDeliveries.php](file://app/Filament/Resources/Deliveries/Pages/ListDeliveries.php)
+- [ViewDelivery.php](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php)
+- [LinesRelationManager.php](file://app/Filament/Resources/Deliveries/RelationManagers/LinesRelationManager.php)
+- [MovementsRelationManager.php](file://app/Filament/Resources/Deliveries/RelationManagers/MovementsRelationManager.php)
+- [Delivery.php](file://app/Models/Delivery.php)
+- [DeliveryLine.php](file://app/Models/DeliveryLine.php)
+- [DeliveryService.php](file://app/Services/DeliveryService.php)
+- [DeliveryPdfController.php](file://app/Http/Controllers/DeliveryPdfController.php)
+- [delivery-note.blade.php](file://resources/views/pdf/delivery-note.blade.php)
+- [document.blade.php](file://resources/views/deliveries/document.blade.php)
 </cite>
 
 ## Update Summary
 **Changes Made**
-- Enhanced DaftarBarangEksternal page with comprehensive form interface replacing toggle switches, improved validation, and better user experience
-- Added registration of DashboardStatsOverview widget in AdminPanelProvider for enhanced dashboard analytics
-- Updated navigation structure with new 'Halaman Utama' (Main Page) item in AdminPanelProvider
-- Simplified dashboard architecture focusing on essential widgets only
-- Enhanced external barang management with batch synchronization capabilities
+- Added comprehensive delivery management resource with full CRUD functionality including custom pages (CreateDelivery, ListDeliveries, ViewDelivery)
+- Implemented relation managers for delivery lines and inventory movements with advanced stock validation
+- Integrated PDF generation for delivery notes with professional document templates
+- Enhanced navigation structure with new "Pengiriman" (Deliveries) group and badge showing draft deliveries count
+- Added delivery service layer for transactional operations including shipping and cancellation workflows
+- Updated AdminPanelProvider to register delivery PDF routes and maintain existing dashboard configuration
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -50,22 +63,26 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document explains the comprehensive Filament admin panel implementation for inventory, production, and master data management. The system includes a complete authentication system, full CRUD resources for all business entities, custom pages for complex workflows, import/export functionality, custom form components, and streamlined analytics widgets. The panel provides enhanced warehouse stock management with dedicated pages for per-warehouse stock viewing, inventory balance summaries, and stock card tracking. It also includes advanced external barang integration with batch synchronization capabilities and guidelines for adding new resources and customizing existing ones.
+This document explains the comprehensive Filament admin panel implementation for inventory, production, master data, and delivery management. The system includes a complete authentication system, full CRUD resources for all business entities, custom pages for complex workflows, import/export functionality, custom form components, streamlined analytics widgets, and enhanced delivery management with professional document generation. The panel provides enhanced warehouse stock management with dedicated pages for per-warehouse stock viewing, inventory balance summaries, and stock card tracking. It also includes advanced external barang integration with batch synchronization capabilities and comprehensive delivery workflow management with stock movement tracking.
 
 ## Project Structure
-The admin panel is configured through a single provider that registers navigation groups, discovers resources and widgets, mounts custom pages, and applies theme and middleware. Resources are organized by domain under Filament/Resources with associated Pages and RelationManagers. Custom form components live under Filament/Forms/Components, and dashboard widgets under Filament/Widgets. The system includes specialized warehouse management pages under Filament/Pages for enhanced inventory control and external barang integration. Styling is centralized in a Vite-managed CSS file.
+The admin panel is configured through a single provider that registers navigation groups, discovers resources and widgets, mounts custom pages, and applies theme and middleware. Resources are organized by domain under Filament/Resources with associated Pages and RelationManagers. Custom form components live under Filament/Forms/Components, and dashboard widgets under Filament/Widgets. The system includes specialized warehouse management pages under Filament/Pages for enhanced inventory control, external barang integration, and comprehensive delivery management with PDF generation capabilities. Styling is centralized in a Vite-managed CSS file.
 
 ```mermaid
 graph TB
-Provider["AdminPanelProvider"] --> NavGroups["Navigation Groups<br/>Gudang, Permintaan Barang, Produksi, Integrasi Eksternal, Data Master"]
+Provider["AdminPanelProvider"] --> NavGroups["Navigation Groups<br/>Gudang, Permintaan Barang, Produksi, Pengiriman, Integrasi Eksternal, Data Master"]
 Provider --> NavItems["Navigation Items<br/>Halaman Utama"]
 Provider --> DiscoverResources["Discover Resources"]
 Provider --> DiscoverPages["Discover Pages"]
 Provider --> DiscoverWidgets["Discover Widgets"]
 Provider --> Theme["Vite Theme<br/>admin/theme.css"]
 Provider --> Middleware["Middleware Stack"]
+Provider --> DeliveryRoutes["Delivery PDF Routes"]
 DashboardPage["Simplified Dashboard Page"] --> EssentialWidgets["Essential Widgets<br/>DashboardStatsOverview, OutOfStockItemsTable, RecentMovementsTable"]
 ExternalBarangIntegration["External Barang Integration"] --> DaftarBarangEksternal["Enhanced DaftarBarangEksternal Page"]
+DeliveryManagement["Delivery Management System"] --> DeliveryResource["Delivery Resource & Pages"]
+DeliveryResource --> DeliveryService["Delivery Service Layer"]
+DeliveryService --> StockMovementService["Stock Movement Integration"]
 WarehousePages["Warehouse Stock Pages"] --> InventoryIntegration["Inventory Management Integration"]
 ItemRes["Item Resource"] --> BomLink["BOM Builder Link"]
 BomPage["BOM Builder Page"] --> BOMTree["Composition Tree & Shopping List"]
@@ -74,16 +91,18 @@ ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
 ```
 
 **Diagram sources**
-- [AdminPanelProvider.php:31-61](file://app/Providers/Filament/AdminPanelProvider.php#L31-L61)
+- [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
 - [Dashboard.php:7-15](file://app/Filament/Pages/Dashboard.php#L7-L15)
 - [DaftarBarangEksternal.php:34-50](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L50)
 - [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
 - [ItemResource.php:261-278](file://app/Filament/Resources/Items/ItemResource.php#L261-L278)
 - [BomBuilder.php:26-42](file://app/Filament/Pages/BomBuilder.php#L26-L42)
 - [WarehouseStock.php:15-29](file://app/Filament/Pages/WarehouseStock.php#L15-L29)
+- [DeliveryResource.php:34-44](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L34-L44)
+- [DeliveryService.php:15-32](file://app/Services/DeliveryService.php#L15-L32)
 
 **Section sources**
-- [AdminPanelProvider.php:31-61](file://app/Providers/Filament/AdminPanelProvider.php#L31-L61)
+- [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
 
 ## Core Components
 - Panel configuration and registration:
@@ -94,6 +113,10 @@ ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
   - Comprehensive statistics dashboard showing total items, daily transactions, running batches, and pending requests with direct navigation links.
 - **Enhanced External Barang Integration**:
   - DaftarBarangEksternal page with comprehensive form interface for filtering external barang data by date range and status, batch synchronization capabilities, and variant mapping management.
+- **Comprehensive Delivery Management System**:
+  - Complete delivery workflow with draft creation, line item management, stock validation, shipping operations, and cancellation handling.
+  - Professional PDF generation for delivery notes with company letterhead and signature sections.
+  - Real-time stock availability checking and inventory movement tracking.
 - Custom form component InfiniteSelect:
   - Extends base infinite select to support paginated options and search results via exposed methods.
 - Key resources:
@@ -102,6 +125,7 @@ ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
   - Warehouses: basic CRUD, counts of balances, infinite list.
   - Stock Opnames: draft badges, progress counters, difference indicators, date range filter, view-only for non-drafts, infinite list.
   - Inventory Balances: stock status, low-stock warning badge, bulk transfer action with validation and service integration, infinite list.
+  - **Deliveries**: comprehensive delivery management with status tracking, line item management, stock validation, and PDF generation.
 - **Enhanced warehouse stock pages**:
   - WarehouseStock: Main entry point for per-warehouse stock viewing with navigation badge showing low stock items.
   - WarehouseStockDetail: Detailed stock listing per warehouse with summary statistics and filtering capabilities.
@@ -113,7 +137,7 @@ ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
   - RecentMovementsTable: Shows recent inventory transactions with type indicators.
 
 **Section sources**
-- [AdminPanelProvider.php:31-96](file://app/Providers/Filament/AdminPanelProvider.php#L31-L96)
+- [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
 - [Dashboard.php:7-15](file://app/Filament/Pages/Dashboard.php#L7-L15)
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
 - [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
@@ -123,6 +147,7 @@ ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
 - [WarehouseResource.php:26-130](file://app/Filament/Resources/Warehouses/WarehouseResource.php#L26-L130)
 - [StockOpnameResource.php:27-205](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L27-L205)
 - [InventoryBalanceResource.php:43-445](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L43-L445)
+- [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
 - [WarehouseStock.php:15-89](file://app/Filament/Pages/WarehouseStock.php#L15-L89)
 - [WarehouseStockDetail.php:19-149](file://app/Filament/Pages/WarehouseStockDetail.php#L19-L149)
 - [InventoryBalanceSummary.php:22-243](file://app/Filament/Pages/InventoryBalanceSummary.php#L22-L243)
@@ -134,8 +159,9 @@ ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
 The admin panel follows a layered structure:
 - Provider layer configures the panel, navigation, discovery, widgets, and middleware.
 - Authentication layer provides secure access with custom branding.
-- Pages provide custom UI beyond standard CRUD, such as the enhanced dashboard, external barang integration, BOM builder, and enhanced warehouse stock management interfaces.
+- Pages provide custom UI beyond standard CRUD, such as the enhanced dashboard, external barang integration, BOM builder, enhanced warehouse stock management interfaces, and comprehensive delivery management.
 - Resources encapsulate model-specific forms, tables, filters, actions, and relations.
+- Services handle complex business logic with transactional integrity.
 - Widgets deliver essential dashboard analytics using services.
 - Custom form components extend Filament's capabilities for large datasets.
 
@@ -161,6 +187,38 @@ class DaftarBarangEksternal {
 +resetFilter()
 +getGroupedData(apiService)
 +externalBatchPreview(get)
+}
+class DeliveryResource {
++form(schema)
++table(table)
++getRelations()
++getPages()
++statusColor(status)
+}
+class CreateDelivery {
++handleRecordCreation(data)
++getRedirectUrl()
+}
+class ListDeliveries {
++getHeaderActions()
+}
+class ViewDelivery {
++infolist(schema)
++getHeaderActions()
+}
+class LinesRelationManager {
++table(table)
++ownerIsDraft()
++availableStockFor(itemId)
++balanceFor(itemId)
+}
+class MovementsRelationManager {
++table(table)
+}
+class DeliveryService {
++create(attributes)
++ship(delivery)
++cancel(delivery)
 }
 class WarehouseStock {
 +getWarehouses()
@@ -230,6 +288,7 @@ AdminPanelProvider --> Dashboard : "registers"
 AdminPanelProvider --> DashboardStatsOverview : "registers widget"
 AdminPanelProvider --> AuthSystem : "configures"
 AdminPanelProvider --> DaftarBarangEksternal : "discovers"
+AdminPanelProvider --> DeliveryResource : "discovers"
 AdminPanelProvider --> WarehouseStock : "discovers"
 AdminPanelProvider --> WarehouseStockDetail : "discovers"
 AdminPanelProvider --> InventoryBalanceSummary : "discovers"
@@ -241,6 +300,15 @@ AdminPanelProvider --> StockOpnameResource : "discovers"
 AdminPanelProvider --> InventoryBalanceResource : "discovers"
 AdminPanelProvider --> OutOfStockItemsTable : "registers widget"
 AdminPanelProvider --> RecentMovementsTable : "registers widget"
+DeliveryResource --> CreateDelivery : "routes to"
+DeliveryResource --> ListDeliveries : "routes to"
+DeliveryResource --> ViewDelivery : "routes to"
+DeliveryResource --> LinesRelationManager : "relation manager"
+DeliveryResource --> MovementsRelationManager : "relation manager"
+CreateDelivery --> DeliveryService : "uses"
+ViewDelivery --> DeliveryService : "uses"
+ViewDelivery --> LinesRelationManager : "uses"
+ViewDelivery --> MovementsRelationManager : "uses"
 ItemResource --> InfiniteSelect : "uses"
 InventoryBalanceResource --> InfiniteSelect : "uses"
 BomBuilder --> InfiniteSelect : "uses"
@@ -251,10 +319,17 @@ InventoryBalanceSummary --> WarehouseStock : "links to"
 ```
 
 **Diagram sources**
-- [AdminPanelProvider.php:31-96](file://app/Providers/Filament/AdminPanelProvider.php#L31-L96)
+- [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
 - [Dashboard.php:7-15](file://app/Filament/Pages/Dashboard.php#L7-L15)
 - [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
+- [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
+- [CreateDelivery.php:11-35](file://app/Filament/Resources/Deliveries/Pages/CreateDelivery.php#L11-L35)
+- [ListDeliveries.php:9-20](file://app/Filament/Resources/Deliveries/Pages/ListDeliveries.php#L9-L20)
+- [ViewDelivery.php:19-178](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L19-L178)
+- [LinesRelationManager.php:26-191](file://app/Filament/Resources/Deliveries/RelationManagers/LinesRelationManager.php#L26-L191)
+- [MovementsRelationManager.php:10-57](file://app/Filament/Resources/Deliveries/RelationManagers/MovementsRelationManager.php#L10-L57)
+- [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
 - [WarehouseStock.php:15-89](file://app/Filament/Pages/WarehouseStock.php#L15-L89)
 - [WarehouseStockDetail.php:19-149](file://app/Filament/Pages/WarehouseStockDetail.php#L19-L149)
 - [InventoryBalanceSummary.php:22-243](file://app/Filament/Pages/InventoryBalanceSummary.php#L22-L243)
@@ -273,9 +348,10 @@ InventoryBalanceSummary --> WarehouseStock : "links to"
 
 ### Panel Configuration and Navigation
 - The panel sets default id/path, login page, primary color, Vite theme, SPA mode, and disables read-only relation managers on resource view pages by default.
-- Navigation groups: Gudang, Permintaan Barang, Produksi, Integrasi Eksternal, Data Master (all collapsible).
+- Navigation groups: Gudang, Permintaan Barang, Produksi, **Pengiriman**, Integrasi Eksternal, Data Master (all collapsible).
 - **Enhanced navigation items**: Added "Halaman Utama" (Main Page) navigation item with external link icon pointing to the main application URL.
 - Discovery: resources, pages, and widgets are auto-discovered; specific widgets are explicitly registered including the new DashboardStatsOverview.
+- **Delivery PDF Routes**: Registered authenticated routes for delivery note PDF generation at `/pengiriman/{delivery}/surat-jalan`.
 - Render hooks inject branding and lockup partials into auth layouts and append an SPA fix script at body end.
 - Middleware includes encryption, session handling, CSRF protection, binding substitution, and Filament-specific middleware.
 
@@ -284,7 +360,8 @@ flowchart TD
 Start([Panel Boot]) --> Config["Set id, path, login, colors, theme, SPA"]
 Config --> Nav["Define navigation groups"]
 Nav --> NavItems["Add Halaman Utama navigation item"]
-NavItems --> Discover["Discover resources/pages/widgets"]
+NavItems --> DeliveryRoutes["Register delivery PDF routes"]
+DeliveryRoutes --> Discover["Discover resources/pages/widgets"]
 Discover --> Widgets["Register essential dashboard widgets<br/>DashboardStatsOverview, RecentMovementsTable, OutOfStockItemsTable"]
 Widgets --> Hooks["Render hooks for branding and SPA fix"]
 Hooks --> Middleware["Apply request middleware"]
@@ -292,10 +369,10 @@ Middleware --> End([Ready])
 ```
 
 **Diagram sources**
-- [AdminPanelProvider.php:31-96](file://app/Providers/Filament/AdminPanelProvider.php#L31-L96)
+- [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
 
 **Section sources**
-- [AdminPanelProvider.php:31-96](file://app/Providers/Filament/AdminPanelProvider.php#L31-L96)
+- [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
 
 ### Authentication System
 - Custom login page integrated with branding and lockup partials.
@@ -303,7 +380,7 @@ Middleware --> End([Ready])
 - Branding elements include company logo, lockup mark, and feature list display.
 
 **Section sources**
-- [AdminPanelProvider.php:71-82](file://app/Providers/Filament/AdminPanelProvider.php#L71-L82)
+- [AdminPanelProvider.php:82-107](file://app/Providers/Filament/AdminPanelProvider.php#L82-L107)
 
 ### Enhanced Dashboard with Stats Overview
 - **Updated**: Now provides comprehensive statistics dashboard with key business metrics.
@@ -371,6 +448,174 @@ M --> N["Show success notification"]
 **Section sources**
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
 - [daftar-barang-eksternal.blade.php:1-151](file://resources/views/filament/pages/daftar-barang-eksternal.blade.php#L1-L151)
+
+### Comprehensive Delivery Management System
+
+#### Delivery Resource
+- **New**: Complete delivery management resource with comprehensive form interface, advanced table functionality, and status tracking.
+- **Form Interface**: Structured form with warehouse selection, recipient information, delivery date, and notes with proper validation.
+- **Advanced Table**: Displays delivery code, recipient, warehouse, line count, status badges with color coding, delivery date, shipped timestamp, creator info, and creation date.
+- **Status Management**: Draft, shipped, and cancelled states with appropriate color coding and user feedback.
+- **PDF Generation**: Integrated print delivery note functionality for shipped deliveries.
+- **Navigation Badge**: Shows count of draft deliveries with warning color and tooltip.
+
+```mermaid
+flowchart TD
+A["Open Deliveries"] --> B["Load deliveries with line counts"]
+B --> C["Display status badges with colors"]
+C --> D{"Status check"}
+D --> |Draft| E["Allow delete action"]
+D --> |Shipped| F["Enable print delivery note"]
+D --> |Cancelled| G["Show cancelled state"]
+E --> H["Navigate to create/view"]
+F --> I["Generate PDF"]
+G --> J["End"]
+```
+
+**Diagram sources**
+- [DeliveryResource.php:102-197](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L102-L197)
+
+**Section sources**
+- [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
+
+#### Delivery Pages
+
+##### CreateDelivery Page
+- **New**: Custom create page that delegates to DeliveryService for transactional record creation.
+- Handles warehouse selection, recipient name, delivery date, and notes.
+- Redirects to view page after successful creation.
+
+##### ListDeliveries Page
+- **New**: Infinite scroll list page with create action header button.
+- Provides clean interface for browsing and managing deliveries.
+
+##### ViewDelivery Page
+- **New**: Comprehensive view page with infolist displaying all delivery information.
+- **Header Actions**: Edit note, print delivery note, ship delivery, cancel delivery, and delete actions.
+- **Shipping Workflow**: Validates stock availability, creates inventory movements, and updates delivery status.
+- **Cancellation Logic**: Handles both draft and shipped cancellations with appropriate stock adjustments.
+
+```mermaid
+sequenceDiagram
+participant User as "User"
+participant ViewDelivery as "ViewDelivery"
+participant DeliveryService as "DeliveryService"
+participant StockMovementService as "StockMovementService"
+User->>ViewDelivery : Click "Ship" action
+ViewDelivery->>DeliveryService : ship(delivery)
+DeliveryService->>DeliveryService : Validate draft status
+DeliveryService->>DeliveryService : Check line items
+DeliveryService->>DeliveryService : Validate stock availability
+DeliveryService->>StockMovementService : Record inventory movements
+StockMovementService-->>DeliveryService : Confirm movements created
+DeliveryService-->>ViewDelivery : Update delivery status
+ViewDelivery-->>User : Success notification
+```
+
+**Diagram sources**
+- [ViewDelivery.php:102-134](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L102-L134)
+- [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
+
+**Section sources**
+- [CreateDelivery.php:11-35](file://app/Filament/Resources/Deliveries/Pages/CreateDelivery.php#L11-L35)
+- [ListDeliveries.php:9-20](file://app/Filament/Resources/Deliveries/Pages/ListDeliveries.php#L9-L20)
+- [ViewDelivery.php:19-178](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L19-L178)
+
+#### Delivery Relation Managers
+
+##### LinesRelationManager
+- **New**: Advanced relation manager for delivery line items with real-time stock validation.
+- **Stock Availability**: Shows available stock for each item based on warehouse inventory.
+- **Smart Item Selection**: Uses InfiniteSelect to show only items with available stock in the source warehouse.
+- **Inline Editing**: Allows quantity and note editing for draft deliveries.
+- **Validation**: Prevents adding duplicate items and validates stock availability.
+
+##### MovementsRelationManager
+- **New**: Read-only relation manager showing inventory movements created by the delivery.
+- **Movement Tracking**: Displays timestamps, movement types, item details, quantities, and warehouse information.
+- **Visual Indicators**: Color-codes incoming/outgoing movements with appropriate badges.
+
+```mermaid
+flowchart TD
+A["Open Delivery Lines"] --> B["Load items with stock availability"]
+B --> C["Filter items by warehouse stock"]
+C --> D["Display available stock column"]
+D --> E{"Add/Edit/Delete?"}
+E --> |Add| F["Show InfiniteSelect with available items"]
+E --> |Edit| G["Update quantity/note"]
+E --> |Delete| H["Remove line item"]
+F --> I["Validate stock availability"]
+G --> J["Save changes"]
+H --> K["Confirm deletion"]
+```
+
+**Diagram sources**
+- [LinesRelationManager.php:37-157](file://app/Filament/Resources/Deliveries/RelationManagers/LinesRelationManager.php#L37-L157)
+- [MovementsRelationManager.php:16-55](file://app/Filament/Resources/Deliveries/RelationManagers/MovementsRelationManager.php#L16-L55)
+
+**Section sources**
+- [LinesRelationManager.php:26-191](file://app/Filament/Resources/Deliveries/RelationManagers/LinesRelationManager.php#L26-L191)
+- [MovementsRelationManager.php:10-57](file://app/Filament/Resources/Deliveries/RelationManagers/MovementsRelationManager.php#L10-L57)
+
+#### Delivery Service Layer
+- **New**: Centralized service layer handling all delivery business logic with transactional integrity.
+- **Create Operation**: Creates draft deliveries with automatic code generation.
+- **Ship Operation**: Validates stock availability, creates inventory movements, and updates delivery status.
+- **Cancel Operation**: Handles both draft and shipped cancellations with appropriate stock adjustments.
+- **Error Handling**: Comprehensive validation with user-friendly error messages.
+
+```mermaid
+sequenceDiagram
+participant Service as "DeliveryService"
+participant DB as "Database"
+participant StockService as "StockMovementService"
+Note over Service : Ship Operation Flow
+Service->>DB : Lock delivery row
+DB-->>Service : Return locked delivery
+Service->>Service : Validate draft status
+Service->>DB : Lock and load lines
+DB-->>Service : Return lines
+Service->>Service : Aggregate quantities
+Service->>DB : Check stock availability
+DB-->>Service : Return stock levels
+Service->>StockService : Record inventory movements
+StockService-->>Service : Confirm movements
+Service->>DB : Update delivery status
+DB-->>Service : Confirm update
+Service-->>Service : Return updated delivery
+```
+
+**Diagram sources**
+- [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
+
+**Section sources**
+- [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
+
+#### Delivery PDF Generation
+- **New**: Professional PDF generation for delivery notes with company letterhead and signature sections.
+- **Controller**: DeliveryPdfController handles PDF generation with proper authorization checks.
+- **Template**: Comprehensive Blade template with professional styling, company branding, and signature areas.
+- **Document Structure**: Includes company header, delivery information, item details, notes, and signature sections.
+
+```mermaid
+flowchart TD
+A["Request PDF"] --> B["DeliveryPdfController"]
+B --> C{"Delivery is shipped?"}
+C --> |No| D["Return 404"]
+C --> |Yes| E["Load delivery with relationships"]
+E --> F["Generate PDF with template"]
+F --> G["Stream PDF download"]
+```
+
+**Diagram sources**
+- [DeliveryPdfController.php:9-22](file://app/Http/Controllers/DeliveryPdfController.php#L9-L22)
+- [delivery-note.blade.php:1-21](file://resources/views/pdf/delivery-note.blade.php#L1-L21)
+- [document.blade.php:1-327](file://resources/views/deliveries/document.blade.php#L1-L327)
+
+**Section sources**
+- [DeliveryPdfController.php:9-22](file://app/Http/Controllers/DeliveryPdfController.php#L9-L22)
+- [delivery-note.blade.php:1-21](file://resources/views/pdf/delivery-note.blade.php#L1-L21)
+- [document.blade.php:1-327](file://resources/views/deliveries/document.blade.php#L1-L327)
 
 ### Enhanced Warehouse Stock Management Pages
 
@@ -700,6 +945,12 @@ Widget-->>User : Render table with limited results
   - ExternalBarangSyncService for batch synchronization operations.
   - ExternalItemMapping and ExternalSyncedBarang models for data persistence.
   - ProductionBatch and Warehouse models for synchronization context.
+- **Comprehensive delivery management depends on**:
+  - DeliveryService for transactional operations and business logic.
+  - StockMovementService for inventory movement recording.
+  - DeliveryPdfController for PDF generation.
+  - Delivery, DeliveryLine models for data structure.
+  - Warehouse and Item models for relationship management.
 - **Enhanced warehouse pages depend on**:
   - InventoryBalance models and resources for stock data access.
   - Warehouse models for location-based filtering.
@@ -714,9 +965,15 @@ graph LR
 Provider["AdminPanelProvider"] --> Widgets["Essential Widgets<br/>DashboardStatsOverview, OutOfStockItemsTable, RecentMovementsTable"]
 Provider --> Pages["Pages"]
 Provider --> Resources["Resources"]
+Provider --> DeliveryRoutes["Delivery PDF Routes"]
 Pages --> ExternalBarang["Enhanced External Barang Integration"]
 ExternalBarang --> ApiServices["ExternalBarangApiService, ExternalBarangSyncService"]
 ExternalBarang --> ExternalModels["ExternalItemMapping, ExternalSyncedBarang"]
+Pages --> DeliveryManagement["Comprehensive Delivery Management"]
+DeliveryManagement --> DeliveryService["DeliveryService"]
+DeliveryService --> StockMovementService["StockMovementService"]
+DeliveryManagement --> DeliveryModels["Delivery, DeliveryLine Models"]
+DeliveryManagement --> PdfGeneration["DeliveryPdfController"]
 Pages --> WarehousePages["Enhanced Warehouse Stock Pages"]
 WarehousePages --> InventoryModels["Inventory Models"]
 WarehousePages --> WarehouseModels["Warehouse Models"]
@@ -729,9 +986,12 @@ Pages --> Services
 ```
 
 **Diagram sources**
-- [AdminPanelProvider.php:31-96](file://app/Providers/Filament/AdminPanelProvider.php#L31-L96)
+- [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
 - [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
+- [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
+- [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
+- [DeliveryPdfController.php:9-22](file://app/Http/Controllers/DeliveryPdfController.php#L9-L22)
 - [WarehouseStock.php:15-89](file://app/Filament/Pages/WarehouseStock.php#L15-L89)
 - [WarehouseStockDetail.php:19-149](file://app/Filament/Pages/WarehouseStockDetail.php#L19-L149)
 - [InventoryBalanceSummary.php:22-243](file://app/Filament/Pages/InventoryBalanceSummary.php#L22-L243)
@@ -742,9 +1002,12 @@ Pages --> Services
 - [BomBuilder.php:214-264](file://app/Filament/Pages/BomBuilder.php#L214-L264)
 
 **Section sources**
-- [AdminPanelProvider.php:31-96](file://app/Providers/Filament/AdminPanelProvider.php#L31-L96)
+- [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
 - [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
+- [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
+- [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
+- [DeliveryPdfController.php:9-22](file://app/Http/Controllers/DeliveryPdfController.php#L9-L22)
 - [InventoryBalanceResource.php:385-401](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L385-L401)
 - [OutOfStockItemsTable.php:19-62](file://app/Filament/Widgets/OutOfStockItemsTable.php#L19-L62)
 - [RecentMovementsTable.php:19-77](file://app/Filament/Widgets/RecentMovementsTable.php#L19-L77)
@@ -768,6 +1031,11 @@ Pages --> Services
   - Grouped data processing reduces redundant API calls.
   - Efficient lookup structures for mapping and synced counts.
   - Batch synchronization operations use transactional updates.
+- **Delivery management optimization**:
+  - DeliveryService uses database locking for concurrent access safety.
+  - Efficient stock validation with targeted queries per item.
+  - PDF generation loads only necessary relationships to minimize memory usage.
+  - Relation managers use eager loading for optimal performance.
 
 [No sources needed since this section provides general guidance]
 
@@ -798,6 +1066,14 @@ Pages --> Services
   - Statistics not displaying: Check DashboardStatsOverview widget registration in AdminPanelProvider and ensure widgets are properly discovered.
   - Single column layout issues: Verify Dashboard.php getColumns() method returns correct value.
   - Navigation item not appearing: Check AdminPanelProvider navigationItems configuration.
+- **Delivery management troubleshooting**:
+  - Delivery creation fails: Check warehouse_id validity and required field validation.
+  - Shipping operation fails: Verify delivery is in draft status and has at least one line item.
+  - Stock validation errors: Check if sufficient stock exists in the source warehouse for requested quantities.
+  - PDF generation fails: Ensure delivery is in shipped status and all relationships are properly loaded.
+  - Line item selection issues: Verify items have available stock in the selected warehouse and are not already added to the delivery.
+  - Cancellation errors: Check if delivery can be cancelled (draft or shipped status) and handle stock reversal for shipped deliveries.
+  - Route not found: Verify delivery PDF route is properly registered in AdminPanelProvider.
 
 **Section sources**
 - [InfiniteSelect.php:16-41](file://app/Filament/Forms/Components/InfiniteSelect.php#L16-L41)
@@ -808,12 +1084,15 @@ Pages --> Services
 - [WarehouseStock.php:31-46](file://app/Filament/Pages/WarehouseStock.php#L31-L46)
 - [StockCard.php:46-52](file://app/Filament/Pages/StockCard.php#L46-L52)
 - [InventoryBalanceSummary.php:206-214](file://app/Filament/Pages/InventoryBalanceSummary.php#L206-L214)
-- [AdminPanelProvider.php:71-82](file://app/Providers/Filament/AdminPanelProvider.php#L71-L82)
+- [AdminPanelProvider.php:82-107](file://app/Providers/Filament/AdminPanelProvider.php#L82-L107)
 - [Dashboard.php:11-14](file://app/Filament/Pages/Dashboard.php#L11-L14)
-- [AdminPanelProvider.php:56-61](file://app/Providers/Filament/AdminPanelProvider.php#L56-L61)
+- [AdminPanelProvider.php:61-66](file://app/Providers/Filament/AdminPanelProvider.php#L61-L66)
+- [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
+- [DeliveryPdfController.php:11-22](file://app/Http/Controllers/DeliveryPdfController.php#L11-L22)
+- [LinesRelationManager.php:76-114](file://app/Filament/Resources/Deliveries/RelationManagers/LinesRelationManager.php#L76-L114)
 
 ## Conclusion
-The enhanced Filament admin panel provides a robust foundation for managing inventory, production, and master data. With the comprehensive dashboard featuring DashboardStatsOverview, advanced external barang integration through DaftarBarangEksternal, enhanced warehouse stock management pages, authentication system, and optimized navigation, the system now offers superior visibility and control over inventory levels across multiple locations. The new streamlined approach reduces complexity while maintaining essential functionality, providing intuitive interfaces for monitoring stock levels, tracking transactions, analyzing inventory trends, and managing external barang synchronization. Following the patterns outlined here will help you extend the system consistently and maintain performance and usability.
+The enhanced Filament admin panel provides a robust foundation for managing inventory, production, master data, and comprehensive delivery operations. With the comprehensive dashboard featuring DashboardStatsOverview, advanced external barang integration through DaftarBarangEksternal, enhanced warehouse stock management pages, authentication system, optimized navigation, and complete delivery management system with professional PDF generation, the system now offers superior visibility and control over all business operations. The new delivery management system provides complete workflow support from draft creation through shipping and cancellation, with real-time stock validation and professional document generation. Following the patterns outlined here will help you extend the system consistently and maintain performance and usability across all modules.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
@@ -879,6 +1158,13 @@ Auth --> Mobile["Mobile stacked layout"]
   - Provide real-time previews and batch operation capabilities.
   - Handle API errors gracefully with user-friendly notifications.
   - Use InfiniteSelect for large option sets in mapping operations.
+- **For delivery-style resources**:
+  - Follow the pattern established by DeliveryResource with comprehensive form, table, and relation managers.
+  - Implement proper status management with appropriate actions for each state.
+  - Use service layer for transactional operations and business logic.
+  - Integrate PDF generation for professional document output.
+  - Implement proper stock validation and inventory movement tracking.
+  - Provide relation managers for line items and related movements.
 
 **Section sources**
 - [ItemResource.php:37-298](file://app/Filament/Resources/Items/ItemResource.php#L37-L298)
@@ -886,11 +1172,12 @@ Auth --> Mobile["Mobile stacked layout"]
 - [WarehouseResource.php:26-130](file://app/Filament/Resources/Warehouses/WarehouseResource.php#L26-L130)
 - [StockOpnameResource.php:27-205](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L27-L205)
 - [InventoryBalanceResource.php:43-445](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L43-L445)
+- [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
 - [WarehouseStock.php:15-89](file://app/Filament/Pages/WarehouseStock.php#L15-L89)
 - [WarehouseStockDetail.php:19-149](file://app/Filament/Pages/WarehouseStockDetail.php#L19-L149)
 - [InventoryBalanceSummary.php:22-243](file://app/Filament/Pages/InventoryBalanceSummary.php#L22-L243)
 - [StockCard.php:17-128](file://app/Filament/Pages/StockCard.php#L17-L128)
-- [AdminPanelProvider.php:71-82](file://app/Providers/Filament/AdminPanelProvider.php#L71-L82)
+- [AdminPanelProvider.php:82-107](file://app/Providers/Filament/AdminPanelProvider.php#L82-L107)
 - [Dashboard.php:7-15](file://app/Filament/Pages/Dashboard.php#L7-L15)
-- [AdminPanelProvider.php:56-61](file://app/Providers/Filament/AdminPanelProvider.php#L56-L61)
+- [AdminPanelProvider.php:61-66](file://app/Providers/Filament/AdminPanelProvider.php#L61-L66)

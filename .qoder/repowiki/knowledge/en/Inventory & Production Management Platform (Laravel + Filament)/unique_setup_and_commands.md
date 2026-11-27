@@ -1,1 +1,1 @@
-Development uses `php artisan serve` (port 8000); production builds assets via Vite and runs under Docker with `docker-compose.prod.yml` and a custom `Dockerfile.prod` using supervisord to manage PHP-FPM, Nginx, and queue workers.
+Dockerized via `docker-compose.yml` for development and `docker-compose.prod.yml` plus `Dockerfile.prod` for production; deployment is scripted by `deploy.sh` and orchestrated through GitHub Actions CI/CD at `.github/workflows/ci-cd.yml`.

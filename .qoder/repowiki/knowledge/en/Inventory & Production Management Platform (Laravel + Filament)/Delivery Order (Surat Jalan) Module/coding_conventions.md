@@ -1,0 +1,6 @@
+- Status values are declared as typed constants on the model (`STATUS_DRAFT`, `STATUS_SHIPPED`, `STATUS_CANCELLED`) with matching `isDraft/isShipped/isCancelled` helpers and a shared `statusOptions()` label map used by both Filament columns and filters.
+- Business operations that touch inventory are wrapped in `DB::transaction` with `lockForUpdate()` on the delivery and its lines before mutating `InventoryBalance` or calling `StockMovementService`, ensuring serializable stock checks.
+- Validation failures inside service methods throw `ValidationException::withMessages([...])` keyed by form field names (`status`, `lines`) so Filament action errors surface directly on the UI.
+- Audit fields (`created_by`, `shipped_by`, `cancelled_by`, `*_at`) are set from `auth()->id()` and `now()` at the boundary of each state transition rather than in generic middleware.
+- Filament resource configuration lives in a single `DeliveryResource` class with nested `Pages/*` and `RelationManagers/*` classes registered via `getPages()` and `getRelations()`, keeping list/create/view logic isolated per page.
+- Blade templates for PDF output use a thin wrapper view (`pdf/delivery-note.blade.php`) that sets A4 page size and includes the shared document template (`deliveries.document`) to keep print and web layouts in sync.

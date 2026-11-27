@@ -3,7 +3,7 @@ schema_version: 1
 locale: en-US
 branch: master
 nodes_managed: true
-exported_at: "2026-11-26T07:12:56Z"
+exported_at: "2026-11-27T03:05:29Z"
 modules:
     "":
         dir_name: Inventory & Production Management Platform (Laravel + Filament)
@@ -11,19 +11,27 @@ modules:
         scope: []
         source_files: []
         children:
-            - vendors
+            - deliveries
         depends_on: []
         related_to: []
-    vendors:
-        dir_name: Vendor Master Data Management
-        title: Vendor Master Data Management
+    deliveries:
+        dir_name: Delivery Order (Surat Jalan) Module
+        title: Delivery Order (Surat Jalan) Module
         scope:
-            - app/Filament/Resources/Vendors/
-            - app/Models/Vendor.php
-            - database/factories/VendorFactory.php
-            - database/migrations/2026_11_26_000002_create_vendors_table.php
-            - database/migrations/2026_11_26_000003_add_vendor_id_to_inventory_movements_table.php
-            - tests/Feature/VendorResourceTest.php
+            - app/Filament/Resources/Deliveries/
+            - app/Http/Controllers/DeliveryPdfController.php
+            - app/Models/Delivery.php
+            - app/Models/DeliveryLine.php
+            - app/Services/DeliveryService.php
+            - database/factories/DeliveryFactory.php
+            - database/factories/DeliveryLineFactory.php
+            - database/migrations/2026_11_27_000001_create_deliveries_table.php
+            - database/migrations/2026_11_27_000002_create_delivery_lines_table.php
+            - database/migrations/2026_11_27_000003_add_delivery_id_to_inventory_movements_table.php
+            - resources/views/deliveries/document.blade.php
+            - resources/views/pdf/delivery-note.blade.php
+            - tests/Feature/DeliveryTest.php
+            - tests/Feature/DeliveryPdfTest.php
         source_files: []
         children: []
         depends_on: []

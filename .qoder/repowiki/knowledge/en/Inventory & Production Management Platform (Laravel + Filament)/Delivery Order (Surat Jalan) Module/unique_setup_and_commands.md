@@ -1,0 +1,1 @@
+Feature tests require a seeded `warehouses`, `items`, `inventory_balances`, and `users` tables plus the three delivery migrations; run with `php artisan test --filter=Delivery` to exercise creation, shipping, insufficient-stock rejection, cancellation, and Filament page integration.
