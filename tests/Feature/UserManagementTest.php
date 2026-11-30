@@ -110,6 +110,14 @@ class UserManagementTest extends TestCase
             ->assertSee('Profil Saya');
     }
 
+    public function test_the_user_menu_links_to_the_profile_page(): void
+    {
+        $this->get('/admin')
+            ->assertOk()
+            ->assertSee('Profil Saya')
+            ->assertSee('/admin/profile', escape: false);
+    }
+
     public function test_profile_can_be_updated_without_changing_the_password(): void
     {
         $user = auth()->user();
