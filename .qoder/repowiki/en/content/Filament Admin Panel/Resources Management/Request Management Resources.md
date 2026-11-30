@@ -18,14 +18,18 @@
 - [ExternalBarangSyncService.php](file://app/Services/ExternalBarangSyncService.php)
 - [SyncExternalBarangCommand.php](file://app/Console/Commands/SyncExternalBarangCommand.php)
 - [item-request.blade.php](file://resources/views/pdf/item-request.blade.php)
+- [ItemRequestBulkApprovalTest.php](file://tests/Feature/ItemRequestBulkApprovalTest.php)
+- [ItemRequestListFilterTest.php](file://tests/Feature/ItemRequestListFilterTest.php)
 </cite>
 
 ## Update Summary
 **Changes Made**
 - Enhanced approval workflow UI with expanded modal width and improved column layouts
-- Refactored form schema to use TextEntry components for better display consistency
-- Upgraded rejection note field with autosize functionality for improved user experience
-- Updated table column configurations for better readability and usability
+- Added advanced date range filtering with visual filter indicators
+- Implemented comprehensive bulk approval capabilities for multiple requests
+- Integrated real-time inventory calculations with stock availability checks
+- Improved UI/UX with TextEntry components and autosize functionality
+- Added visual filter indicators showing active filter states
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -40,7 +44,7 @@
 
 ## Introduction
 This document explains the request management resources and related services that handle item requests, approval workflows, PDF generation, external system integration, and data synchronization. It covers:
-- ItemRequestResource for managing item requests with approval workflows
+- ItemRequestResource for managing item requests with advanced filtering, bulk approvals, and enhanced UI/UX
 - LinesRelationManager for request line items and mapping
 - ExternalItemMappingResource for external-to-internal item mapping configuration
 - ExternalSyncedBarangResource for monitoring synced external units
@@ -94,7 +98,7 @@ CMD --> ESync
 ```
 
 **Diagram sources**
-- [ItemRequestResource.php:39-479](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L39-L479)
+- [ItemRequestResource.php:46-824](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L46-L824)
 - [LinesRelationManager.php:17-113](file://app/Filament/Resources/ItemRequests/RelationManagers/LinesRelationManager.php#L17-L113)
 - [ExternalItemMappingResource.php:30-229](file://app/Filament/Resources/ExternalItemMappings/ExternalItemMappingResource.php#L30-L229)
 - [ExternalSyncedBarangResource.php:16-111](file://app/Filament/Resources/ExternalSyncedBarangs/ExternalSyncedBarangResource.php#L16-L111)
@@ -111,12 +115,12 @@ CMD --> ESync
 - [item-request.blade.php:1-21](file://resources/views/pdf/item-request.blade.php#L1-L21)
 
 **Section sources**
-- [ItemRequestResource.php:39-479](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L39-L479)
+- [ItemRequestResource.php:46-824](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L46-L824)
 - [ExternalItemMappingResource.php:30-229](file://app/Filament/Resources/ExternalItemMappings/ExternalItemMappingResource.php#L30-L229)
 - [ExternalSyncedBarangResource.php:16-111](file://app/Filament/Resources/ExternalSyncedBarangs/ExternalSyncedBarangResource.php#L16-L111)
 
 ## Core Components
-- ItemRequestResource: Admin UI for viewing and approving/rejecting item requests; integrates approval modal, warehouse settings checks, and status badges.
+- ItemRequestResource: Enhanced admin UI for viewing and approving/rejecting item requests with advanced date range filtering, bulk approval capabilities, real-time inventory calculations, and visual filter indicators; integrates approval modal, warehouse settings checks, and status badges.
 - LinesRelationManager: Manages request lines, supports manual item name entry, mapping to internal items, and per-line approval status display.
 - ExternalItemMappingResource: Configures mappings between external product variants and internal items; includes quick selection from external API variants.
 - ExternalSyncedBarangResource: Read-only view of synchronized external units, including status, warehouse, and movement references.
@@ -127,7 +131,7 @@ CMD --> ESync
 - ItemRequestForm (Livewire): Public-facing form for creating item requests with dynamic item search and duplicate prevention.
 
 **Section sources**
-- [ItemRequestResource.php:81-219](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L81-L219)
+- [ItemRequestResource.php:88-272](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L88-L272)
 - [LinesRelationManager.php:23-111](file://app/Filament/Resources/ItemRequests/RelationManagers/LinesRelationManager.php#L23-L111)
 - [ExternalItemMappingResource.php:48-213](file://app/Filament/Resources/ExternalItemMappings/ExternalItemMappingResource.php#L48-L213)
 - [ExternalSyncedBarangResource.php:39-97](file://app/Filament/Resources/ExternalSyncedBarangs/ExternalSyncedBarangResource.php#L39-L97)
@@ -141,7 +145,7 @@ CMD --> ESync
 ## Architecture Overview
 The system combines admin workflows, public forms, services, and external integrations:
 - Users submit requests via Livewire form; requests are stored as ItemRequest with multiple ItemRequestLine entries.
-- Admins approve or reject requests through ItemRequestResource; approvals trigger stock transfers via StockMovementService and update statuses.
+- Admins approve or reject requests through ItemRequestResource with advanced filtering and bulk operations; approvals trigger stock transfers via StockMovementService and update statuses.
 - External systems provide product variants; admins map them to internal items using ExternalItemMappingResource.
 - A scheduled or manual command triggers ExternalBarangSyncService to pull finished goods from the external API, apply mappings, and record inventory movements.
 - PDF generation provides printable documentation for requests.
@@ -167,7 +171,7 @@ PDF->>View : Render PDF template
 
 **Diagram sources**
 - [ItemRequestForm.php:95-152](file://app/Livewire/ItemRequestForm.php#L95-L152)
-- [ItemRequestResource.php:222-389](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L222-L389)
+- [ItemRequestResource.php:274-446](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L274-L446)
 - [ItemRequestService.php:22-258](file://app/Services/ItemRequestService.php#L22-L258)
 - [ItemRequestPdfController.php:11-18](file://app/Http/Controllers/ItemRequestPdfController.php#L11-L18)
 - [item-request.blade.php:1-21](file://resources/views/pdf/item-request.blade.php#L1-L21)
@@ -177,18 +181,24 @@ PDF->>View : Render PDF template
 ### ItemRequestResource
 Responsibilities:
 - Displays requests with status badges and counts
-- Provides approve and reject actions with modals
+- Provides advanced date range filtering with visual indicators
+- Implements comprehensive bulk approval capabilities
 - Validates warehouse settings before enabling approval
+- Integrates real-time inventory calculations with stock availability
 - Populates approval defaults with available stock and mapped items
 - Updates request and line statuses after decisions
 
 Key behaviors:
 - Navigation badge shows pending count
-- Approve action validates settings, loads balances, and presents per-line approval toggles
-- Reject action requires rejection note and marks all lines rejected
-- Refreshes form state after actions
+- Advanced date range filtering with 'from' and 'until' date pickers
+- Period preset filter for common time ranges (today, last 7 days, last 30 days, this month)
+- Visual filter indicators showing active filter states
+- Bulk approval action processes multiple requests simultaneously
+- Real-time inventory balance calculations during approval
+- Enhanced modal width (SixExtraLarge) for better content display
+- Optimized column layouts for different contexts (single vs bulk approval)
 
-**Updated** Enhanced approval workflow with expanded modal width (SixExtraLarge), improved column widths, refactored form schema using TextEntry components, and upgraded rejection note field to Textarea with autosize functionality.
+**Updated** Enhanced with advanced date range filtering, comprehensive bulk approval capabilities, real-time inventory calculations, and improved UI/UX with visual filter indicators and optimized column layouts.
 
 ```mermaid
 flowchart TD
@@ -205,15 +215,163 @@ Notify --> End([Done])
 ```
 
 **Diagram sources**
-- [ItemRequestResource.php:222-344](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L222-L344)
-- [ItemRequestResource.php:409-450](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L409-L450)
+- [ItemRequestResource.php:274-329](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L274-L329)
+- [ItemRequestResource.php:376-446](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L376-L446)
 
 **Section sources**
-- [ItemRequestResource.php:57-79](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L57-L79)
-- [ItemRequestResource.php:146-219](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L146-L219)
-- [ItemRequestResource.php:222-389](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L222-L389)
-- [ItemRequestResource.php:391-404](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L391-L404)
-- [ItemRequestResource.php:409-450](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L409-L450)
+- [ItemRequestResource.php:69-86](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L69-L86)
+- [ItemRequestResource.php:153-272](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L153-L272)
+- [ItemRequestResource.php:274-446](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L274-L446)
+- [ItemRequestResource.php:448-544](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L448-L544)
+- [ItemRequestResource.php:564-603](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L564-L603)
+- [ItemRequestResource.php:612-695](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L612-L695)
+- [ItemRequestResource.php:714-758](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L714-L758)
+- [ItemRequestResource.php:767-795](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L767-L795)
+
+### Advanced Date Range Filtering
+**New Section** The ItemRequestResource now features sophisticated date range filtering with visual indicators:
+
+Key features:
+- **Date Range Filter**: Custom filter component with 'from' and 'until' date pickers
+- **Visual Filter Indicators**: Dynamic indicator display showing active filter states
+- **Period Preset Filter**: Quick access to common time ranges (today, last 7 days, last 30 days, this month)
+- **Flexible Query Building**: Supports open-ended date ranges and combined filters
+
+Implementation details:
+- Custom `whereCreatedBetween` method handles date range queries
+- `applyRequestPeriod` method processes preset time periods
+- `indicateUsing` callback generates visual filter indicators
+- Carbon library used for date formatting and manipulation
+
+```mermaid
+flowchart TD
+FilterInput[Date Range Input] --> ValidateDates["Validate date inputs"]
+ValidateDates --> BuildQuery["Build query with whereCreatedBetween"]
+BuildQuery --> ApplyPreset{"Apply period preset?"}
+ApplyPreset --> |Yes| CalculateRange["Calculate date range from preset"]
+ApplyPreset --> |No| UseCustomRange["Use custom date range"]
+CalculateRange --> ExecuteQuery["Execute filtered query"]
+UseCustomRange --> ExecuteQuery
+ExecuteQuery --> DisplayIndicators["Display visual filter indicators"]
+```
+
+**Diagram sources**
+- [ItemRequestResource.php:219-247](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L219-L247)
+- [ItemRequestResource.php:767-795](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L767-L795)
+
+**Section sources**
+- [ItemRequestResource.php:219-247](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L219-L247)
+- [ItemRequestResource.php:767-795](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L767-L795)
+
+### Comprehensive Bulk Approval Capabilities
+**New Section** The system now supports processing multiple item requests simultaneously with intelligent quantity distribution:
+
+Key capabilities:
+- **Multi-Request Processing**: Process multiple pending requests in a single operation
+- **Intelligent Quantity Distribution**: Automatically distributes approved quantities across requests based on creation order
+- **Same Item Consolidation**: Groups identical items across requests for unified approval decisions
+- **Error Handling**: Gracefully handles partial failures while processing valid requests
+- **Real-time Inventory Validation**: Checks stock availability before processing
+
+Implementation highlights:
+- `bulkApprovalRowDefaults` method consolidates items across requests
+- `distributeApprovalRow` method intelligently distributes quantities
+- Transaction-based processing ensures data consistency
+- Comprehensive error reporting for failed requests
+
+```mermaid
+flowchart TD
+SelectRequests[Select Multiple Requests] --> GroupItems["Group identical items across requests"]
+GroupItems --> CalculateTotals["Calculate total requested quantities"]
+CalculateTotals --> CheckInventory["Check available inventory"]
+CheckInventory --> DistributeQty["Distribute approved quantities by request date"]
+DistributeQty --> ProcessEach["Process each request individually"]
+ProcessEach --> HandleErrors["Handle partial failures"]
+HandleErrors --> ReportResults["Report processing results"]
+```
+
+**Diagram sources**
+- [ItemRequestResource.php:376-446](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L376-L446)
+- [ItemRequestResource.php:612-695](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L612-L695)
+- [ItemRequestResource.php:714-758](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L714-L758)
+
+**Section sources**
+- [ItemRequestResource.php:376-446](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L376-L446)
+- [ItemRequestResource.php:612-695](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L612-L695)
+- [ItemRequestResource.php:714-758](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L714-L758)
+
+### Enhanced UI/UX Improvements
+**New Section** Significant improvements to the user interface and experience:
+
+Key enhancements:
+- **Expanded Modal Width**: Single approval modal uses SixExtraLarge width for better content display
+- **Optimized Column Layouts**: Different column widths for single vs bulk approval contexts
+- **TextEntry Components**: Refactored form schema using TextEntry components for consistent display
+- **Autosize Functionality**: Rejection notes use Textarea with autosize for better UX
+- **Visual Filter Indicators**: Active filters display clear visual feedback
+
+Implementation details:
+- Modal width set to `Width::SixExtraLarge` for single approval actions
+- Column widths optimized for different contexts (e.g., Barang 28%, Diminta 9%, Stok asal 12%)
+- TextEntry components used for read-only display fields like item labels and quantities
+- Textarea with `autosize()` method for rejection notes to automatically adjust height
+
+```mermaid
+flowchart TD
+UIEnhancement[UI Enhancement] --> ModalWidth[Modal Width Expansion]
+UIEnhancement --> ColumnLayout[Column Layout Optimization]
+UIEnhancement --> TextEntry[TextEntry Components]
+UIEnhancement --> Autosize[Autosize Functionality]
+ModalWidth --> SixXL[SixExtraLarge Width]
+ColumnLayout --> OptimizedCols[Optimized Column Percentages]
+TextEntry --> ConsistentDisplay[Consistent Display Format]
+Autosize --> BetterUX[Improved User Experience]
+```
+
+**Diagram sources**
+- [ItemRequestResource.php:288-288](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L288-L288)
+- [ItemRequestResource.php:483-498](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L483-L498)
+- [ItemRequestResource.php:504-519](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L504-L519)
+- [ItemRequestResource.php:529-535](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L529-L535)
+
+**Section sources**
+- [ItemRequestResource.php:288-288](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L288-L288)
+- [ItemRequestResource.php:483-498](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L483-L498)
+- [ItemRequestResource.php:504-519](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L504-L519)
+- [ItemRequestResource.php:529-535](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L529-L535)
+
+### Real-time Inventory Calculations
+**New Section** Advanced inventory calculation system integrated into the approval workflow:
+
+Key features:
+- **Live Stock Availability**: Real-time checking of inventory balances during approval
+- **Smart Defaults**: Automatic approval state based on available stock
+- **Visual Feedback**: Clear indication of stock availability in approval interface
+- **Validation Rules**: Prevents approval when insufficient stock exists
+
+Implementation details:
+- `approvalLineDefaults` method calculates available stock for each line item
+- `bulkApprovalRowDefaults` method aggregates inventory across multiple requests
+- InventoryBalance model queried for current stock levels
+- Number formatting applied for consistent display across locales
+
+```mermaid
+flowchart TD
+LoadRequest[Load Request Lines] --> GetWarehouseId["Get origin warehouse ID"]
+GetWarehouseId --> QueryInventory["Query inventory balances"]
+QueryInventory --> CalculateAvailable["Calculate available quantities"]
+CalculateAvailable --> SetDefaults["Set approval defaults"]
+SetDefaults --> ValidateConstraints["Validate approval constraints"]
+ValidateConstraints --> DisplayInterface["Display approval interface"]
+```
+
+**Diagram sources**
+- [ItemRequestResource.php:564-603](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L564-L603)
+- [ItemRequestResource.php:637-642](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L637-L642)
+
+**Section sources**
+- [ItemRequestResource.php:564-603](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L564-L603)
+- [ItemRequestResource.php:637-642](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L637-L642)
 
 ### LinesRelationManager
 Responsibilities:
@@ -359,45 +517,6 @@ SaveRequest --> E([return updated request])
 **Section sources**
 - [ItemRequestService.php:22-258](file://app/Services/ItemRequestService.php#L22-L258)
 
-### Enhanced Approval Workflow UI
-**New Section** The approval workflow has been significantly enhanced with improved user interface components:
-
-Key improvements:
-- **Expanded Modal Width**: Single approval modal uses SixExtraLarge width for better content display
-- **Improved Column Layouts**: Optimized column widths for better readability (e.g., Barang 28%, Diminta 9%, Stok asal 12%)
-- **TextEntry Components**: Refactored form schema to use TextEntry components for consistent display formatting
-- **Enhanced Rejection Notes**: Upgraded to Textarea with autosize functionality for better user experience
-
-Implementation details:
-- Modal width set to `Width::SixExtraLarge` for single approval actions
-- Column widths optimized for different contexts (single vs bulk approval)
-- TextEntry components used for read-only display fields like item labels and quantities
-- Textarea with `autosize()` method for rejection notes to automatically adjust height
-
-```mermaid
-flowchart TD
-UIEnhancement[UI Enhancement] --> ModalWidth[Modal Width Expansion]
-UIEnhancement --> ColumnLayout[Column Layout Optimization]
-UIEnhancement --> TextEntry[TextEntry Components]
-UIEnhancement --> Autosize[Autosize Functionality]
-ModalWidth --> SixXL[SixExtraLarge Width]
-ColumnLayout --> OptimizedCols[Optimized Column Percentages]
-TextEntry --> ConsistentDisplay[Consistent Display Format]
-Autosize --> BetterUX[Improved User Experience]
-```
-
-**Diagram sources**
-- [ItemRequestResource.php:288-288](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L288-L288)
-- [ItemRequestResource.php:483-498](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L483-L498)
-- [ItemRequestResource.php:504-519](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L504-L519)
-- [ItemRequestResource.php:529-535](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L529-L535)
-
-**Section sources**
-- [ItemRequestResource.php:288-288](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L288-L288)
-- [ItemRequestResource.php:483-498](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L483-L498)
-- [ItemRequestResource.php:504-519](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L504-L519)
-- [ItemRequestResource.php:529-535](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L529-L535)
-
 ### PDF Generation Integration
 Responsibilities:
 - Generate downloadable PDF for a given request
@@ -539,6 +658,8 @@ EXTERNAL_SYNCED_BARANG ||--|| INVENTORY_MOVEMENT : "records"
 - Query optimization: Relations are preloaded where needed (e.g., lines with item base unit) to reduce N+1 queries.
 - Validation early exit: Invalid inputs halt processing early to minimize unnecessary work.
 - UI performance: Enhanced modal width and optimized column layouts improve rendering performance for large datasets.
+- **New**: Bulk approval operations process multiple requests efficiently with intelligent grouping and distribution algorithms.
+- **New**: Date range filtering uses optimized database queries with proper indexing for fast response times.
 
 ## Troubleshooting Guide
 Common issues and resolutions:
@@ -556,14 +677,24 @@ Common issues and resolutions:
 - Approval modal display issues:
   - The enhanced SixExtraLarge modal width should accommodate all content properly.
   - Column widths are optimized for better readability on various screen sizes.
+- **New**: Date range filter not working:
+  - Verify date format matches expected pattern (YYYY-MM-DD).
+  - Check that both 'from' and 'until' dates are properly formatted.
+- **New**: Bulk approval not processing all requests:
+  - Ensure all selected requests are in pending status.
+  - Check inventory availability for all items being approved.
+- **New**: Visual filter indicators not displaying:
+  - Verify that filter values are properly set in the filter state.
+  - Check browser console for JavaScript errors affecting indicator display.
 
 **Section sources**
-- [ItemRequestResource.php:222-233](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L222-L233)
+- [ItemRequestResource.php:274-285](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L274-L285)
 - [ItemRequestService.php:92-105](file://app/Services/ItemRequestService.php#L92-L105)
 - [ItemRequestService.php:112-116](file://app/Services/ItemRequestService.php#L112-L116)
 - [ExternalBarangSyncService.php:121-140](file://app/Services/ExternalBarangSyncService.php#L121-L140)
 - [ExternalBarangApiService.php:42-54](file://app/Services/ExternalBarangApiService.php#L42-L54)
 - [ItemRequestResource.php:288-288](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L288-L288)
+- [ItemRequestResource.php:219-247](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L219-L247)
 
 ## Conclusion
-The request management resources provide a robust workflow for submitting, approving, and documenting item requests, while integrating seamlessly with external production systems. The recent enhancements to the approval workflow UI—including expanded modal width, improved column layouts, TextEntry component usage, and autosize functionality—significantly improve the user experience for administrators managing item requests. Approval logic ensures data integrity and accurate stock transfers, and external synchronization keeps inventory aligned with production output. Administrators can manage mappings and monitor sync outcomes through dedicated Filament resources and console tools.
+The request management resources provide a robust workflow for submitting, approving, and documenting item requests, while integrating seamlessly with external production systems. The recent enhancements significantly expand the system's capabilities with advanced date range filtering featuring visual indicators, comprehensive bulk approval functionality for processing multiple requests simultaneously, real-time inventory calculations with stock availability validation, and improved UI/UX with expanded modals, optimized column layouts, and enhanced interactive elements. These improvements enable administrators to efficiently manage high volumes of item requests while maintaining data integrity and providing excellent user experience. Approval logic ensures data integrity and accurate stock transfers, and external synchronization keeps inventory aligned with production output. Administrators can manage mappings and monitor sync outcomes through dedicated Filament resources and console tools.

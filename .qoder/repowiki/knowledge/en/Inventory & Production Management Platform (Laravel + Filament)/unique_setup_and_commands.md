@@ -1,1 +1,0 @@
-Dockerized via `docker-compose.yml` for development and `docker-compose.prod.yml` plus `Dockerfile.prod` for production; deployment is scripted by `deploy.sh` and orchestrated through GitHub Actions CI/CD at `.github/workflows/ci-cd.yml`.

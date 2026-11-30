@@ -1,0 +1,1 @@
+A Laravel 13 / Filament v5 admin application that manages inventory balances and movements, production batches with BOM explosion, item requests with approval workflows, deliveries, and external barang synchronization.

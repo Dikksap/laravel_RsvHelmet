@@ -1,0 +1,1 @@
+Laravel 13.17 + Filament v5 admin panel, Livewire, barryvdh/laravel-dompdf for PDF generation, fibtegis/filament-infinite-scroll for paginated tables, mrpunyapal/filament-infinite-select for async selects, Alpine.js/Vite assets, PHP 8.3, SQLite dev database, Docker + Nginx + Supervisor for production.
