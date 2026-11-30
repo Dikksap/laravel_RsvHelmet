@@ -1,1 +1,0 @@
-`composer setup` runs composer install, copies .env.example, generates key, migrates, installs npm deps, and builds assets; `composer dev` starts the Laravel dev server; `composer test` clears config then runs phpunit; `deploy.sh` drives the production deploy flow documented in docs/DEPLOYMENT.md.

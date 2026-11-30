@@ -4,6 +4,7 @@ namespace App\Filament\Resources\InventoryMovements;
 
 use App\Filament\Forms\Components\InfiniteSelect;
 use App\Filament\Resources\InventoryMovements\Pages\CreateInventoryMovement;
+use App\Filament\Resources\InventoryMovements\Pages\EditInventoryMovement;
 use App\Filament\Resources\InventoryMovements\Pages\ListInventoryMovements;
 use App\Models\ExternalItemMapping;
 use App\Models\InventoryBalance;
@@ -17,7 +18,10 @@ use App\Services\ExternalBarangApiService;
 use App\Services\ExternalBarangSyncService;
 use App\Services\StockMovementService;
 use BackedEnum;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Hidden;
@@ -39,6 +43,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
 use Illuminate\Validation\ValidationException;
@@ -389,6 +394,10 @@ class InventoryMovementResource extends Resource
                     ->preload(),
             ])
             ->recordActions([
+                EditAction::make()
+                    ->label('Edit batch')
+                    ->tooltip('Edit batch')
+                    ->iconButton(),
                 DeleteAction::make()
                     ->iconButton()
                     ->label('Hapus')
@@ -412,8 +421,88 @@ class InventoryMovementResource extends Resource
                         return true;
                     }),
             ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    self::bulkEditBatchAction(),
+                ]),
+            ])
             ->defaultSort('occurred_at', 'desc')
             ->infinite(perPage: 50);
+    }
+
+    /**
+     * Opsi batch produksi untuk form edit. Batch yang sudah dibatalkan tetap
+     * ditampilkan bila sedang melekat pada transaksi agar tidak hilang diam-diam.
+     *
+     * @return array<string, string>
+     */
+    public static function batchOptions(?string $currentBatchId = null): array
+    {
+        return ProductionBatch::query()
+            ->where(function (Builder $query) use ($currentBatchId): void {
+                $query->where('status', '!=', ProductionBatch::STATUS_CANCELLED);
+
+                if (filled($currentBatchId)) {
+                    $query->orWhereKey($currentBatchId);
+                }
+            })
+            ->orderByDesc('created_at')
+            ->get()
+            ->mapWithKeys(fn (ProductionBatch $batch): array => [
+                $batch->getKey() => "{$batch->batch_code} ({$batch->status_label})",
+            ])
+            ->all();
+    }
+
+    /**
+     * Tambah atau hapus batch produksi pada transaksi stok yang dipilih.
+     */
+    public static function bulkEditBatchAction(): BulkAction
+    {
+        return BulkAction::make('bulkEditBatch')
+            ->label('Edit batch massal')
+            ->icon('heroicon-o-rectangle-stack')
+            ->modalHeading('Edit batch massal')
+            ->modalDescription('Tambahkan batch produksi ke transaksi terpilih, atau hapus batch dari transaksi terpilih.')
+            ->modalSubmitActionLabel('Simpan perubahan')
+            ->schema([
+                Toggle::make('remove_batch')
+                    ->label('Hapus batch dari transaksi terpilih')
+                    ->helperText('Batch produksi pada semua transaksi terpilih akan dikosongkan.')
+                    ->live(),
+                Select::make('production_batch_id')
+                    ->label('Batch produksi')
+                    ->options(fn (): array => self::batchOptions())
+                    ->searchable()
+                    ->required(fn (Get $get): bool => ! (bool) $get('remove_batch'))
+                    ->visible(fn (Get $get): bool => ! (bool) $get('remove_batch'))
+                    ->helperText('Batch yang dipilih akan menggantikan batch transaksi terpilih.'),
+            ])
+            ->action(function (EloquentCollection $records, array $data): void {
+                $removeBatch = (bool) ($data['remove_batch'] ?? false);
+
+                try {
+                    $affected = app(StockMovementService::class)->updateBatch(
+                        $records->modelKeys(),
+                        $removeBatch ? null : ($data['production_batch_id'] ?? null),
+                    );
+                } catch (ValidationException $exception) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Batch tidak bisa diubah')
+                        ->body(collect($exception->errors())->flatten()->first())
+                        ->persistent()
+                        ->send();
+
+                    throw new Halt;
+                }
+
+                Notification::make()
+                    ->success()
+                    ->title($removeBatch ? 'Batch dihapus' : 'Batch diperbarui')
+                    ->body("{$affected} transaksi diperbarui.")
+                    ->send();
+            });
     }
 
     private static function isExternalMode(Get $get): bool
@@ -596,6 +685,7 @@ class InventoryMovementResource extends Resource
         return [
             'index' => ListInventoryMovements::route('/'),
             'create' => CreateInventoryMovement::route('/create'),
+            'edit' => EditInventoryMovement::route('/{record}/edit'),
         ];
     }
 }

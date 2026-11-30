@@ -1,1 +1,0 @@
-Filament page that aggregates per-item request quantities (pending, approved, rejected) against available stock at a selectable warehouse, with date-range and approval-status filters.

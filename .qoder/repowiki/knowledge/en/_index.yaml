@@ -3,23 +3,12 @@ schema_version: 1
 locale: en-US
 branch: master
 nodes_managed: true
-exported_at: "2026-11-30T02:23:14Z"
+exported_at: "2026-11-30T05:21:00Z"
 modules:
     "":
         dir_name: Laravel Filament Admin Panel — Inventory, Production & Item Request Management
         title: Laravel Filament Admin Panel — Inventory, Production & Item Request Management
         scope: []
-        source_files: []
-        children: []
-        depends_on: []
-        related_to: []
-    item_request_summary:
-        dir_name: Rekap Barang Diminta — Item Request Summary Page
-        title: Rekap Barang Diminta — Item Request Summary Page
-        scope:
-            - app/Filament/Pages/ItemRequestSummary.php
-            - resources/views/filament/pages/item-request-summary.blade.php
-            - tests/Feature/ItemRequestSummaryTest.php
         source_files: []
         children: []
         depends_on: []

@@ -7,6 +7,7 @@ use App\Models\InventoryMovement;
 use App\Models\Item;
 use App\Models\ItemComponent;
 use App\Models\ProductionBatch;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Number;
@@ -320,6 +321,56 @@ class StockMovementService
                 $item->delete();
             }
         });
+    }
+
+    /**
+     * Ubah batch produksi pada transaksi terpilih tanpa mengubah jumlah maupun saldo stok.
+     *
+     * @param  array<int, string>  $movementIds
+     * @return int Jumlah transaksi yang diperbarui.
+     */
+    public function updateBatch(array $movementIds, ?string $productionBatchId): int
+    {
+        $ids = collect($movementIds)->filter()->unique()->values()->all();
+
+        if ($ids === []) {
+            return 0;
+        }
+
+        if (filled($productionBatchId)) {
+            $batch = ProductionBatch::query()->find($productionBatchId);
+
+            if (! $batch) {
+                throw ValidationException::withMessages([
+                    'production_batch_id' => 'Batch produksi tidak ditemukan.',
+                ]);
+            }
+
+            if ($batch->status === ProductionBatch::STATUS_CANCELLED && $this->hasMovementsOutsideBatch($ids, $productionBatchId)) {
+                throw ValidationException::withMessages([
+                    'production_batch_id' => 'Batch produksi sudah dibatalkan sehingga tidak bisa dipilih.',
+                ]);
+            }
+        }
+
+        return InventoryMovement::query()
+            ->whereKey($ids)
+            ->update(['production_batch_id' => $productionBatchId]);
+    }
+
+    /**
+     * Cek apakah ada transaksi terpilih yang batch-nya bukan batch yang diminta.
+     *
+     * @param  array<int, string>  $movementIds
+     */
+    private function hasMovementsOutsideBatch(array $movementIds, string $productionBatchId): bool
+    {
+        return InventoryMovement::query()
+            ->whereKey($movementIds)
+            ->where(fn (Builder $query): Builder => $query
+                ->whereNull('production_batch_id')
+                ->orWhere('production_batch_id', '!=', $productionBatchId))
+            ->exists();
     }
 
     private function reverse(InventoryMovement $movement): void

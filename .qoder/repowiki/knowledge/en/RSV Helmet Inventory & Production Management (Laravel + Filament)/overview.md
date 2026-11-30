@@ -1,1 +1,0 @@
-Laravel application exposing an inventory, production-batch, and item-request management system through a Filament admin panel backed by Eloquent models and domain services.

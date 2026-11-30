@@ -1,1 +1,0 @@
-Filament v3 Pages + Tables (with `InteractsWithTable`, `Sum` summarizer, `SelectFilter`, `Filter` with `DatePicker`), Laravel Eloquent `withSum` for conditional aggregations, Livewire for page state, Blade with `@use('Illuminate\Support\Number')` for locale-aware number formatting.
