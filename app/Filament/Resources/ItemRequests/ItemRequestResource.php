@@ -237,7 +237,7 @@ class ItemRequestResource extends Resource
             ->modalHeading('Setujui permintaan barang')
             ->modalDescription('Tentukan barang mana yang disetujui beserta jumlahnya. Barang yang tidak dicentang akan ditolak.')
             ->modalSubmitActionLabel('Simpan keputusan')
-            ->modalWidth(Width::FiveExtraLarge)
+            ->modalWidth(Width::SixExtraLarge)
             ->fillForm(fn (ItemRequest $record): array => [
                 'lines' => self::approvalLineDefaults($record),
             ])
@@ -265,28 +265,24 @@ class ItemRequestResource extends Resource
                             Repeater::make('lines')
                                 ->hiddenLabel()
                                 ->table([
-                                    TableColumn::make('Barang'),
-                                    TableColumn::make('Diminta'),
-                                    TableColumn::make('Stok asal'),
-                                    TableColumn::make('Setujui'),
-                                    TableColumn::make('Jumlah disetujui'),
-                                    TableColumn::make('Alasan penolakan'),
+                                    TableColumn::make('Barang')->width('28%'),
+                                    TableColumn::make('Diminta')->width('9%'),
+                                    TableColumn::make('Stok asal')->width('12%'),
+                                    TableColumn::make('Setujui')->width('8%'),
+                                    TableColumn::make('Jumlah disetujui')->width('12%')->wrapHeader(),
+                                    TableColumn::make('Alasan penolakan')->width('31%')->wrapHeader(),
                                 ])
                                 ->schema([
                                     Hidden::make('line_id'),
                                     Hidden::make('requested_quantity'),
-                                    TextInput::make('item_label')
+                                    TextEntry::make('item_label')
                                         ->hiddenLabel()
-                                        ->disabled()
-                                        ->dehydrated(false),
-                                    TextInput::make('requested_display')
+                                        ->wrap(),
+                                    TextEntry::make('requested_display')
+                                        ->hiddenLabel(),
+                                    TextEntry::make('available_display')
                                         ->hiddenLabel()
-                                        ->disabled()
-                                        ->dehydrated(false),
-                                    TextInput::make('available_display')
-                                        ->hiddenLabel()
-                                        ->disabled()
-                                        ->dehydrated(false),
+                                        ->wrap(),
                                     Toggle::make('approved')
                                         ->hiddenLabel(),
                                     TextInput::make('quantity')
@@ -296,8 +292,10 @@ class ItemRequestResource extends Resource
                                         ->maxValue(fn (Get $get): ?float => filled($get('requested_quantity')) ? (float) $get('requested_quantity') : null)
                                         ->required(fn (Get $get): bool => (bool) $get('approved'))
                                         ->disabled(fn (Get $get): bool => ! (bool) $get('approved')),
-                                    TextInput::make('rejection_note')
+                                    Textarea::make('rejection_note')
                                         ->hiddenLabel()
+                                        ->rows(1)
+                                        ->autosize()
                                         ->maxLength(255)
                                         ->required(fn (Get $get): bool => ! (bool) $get('approved'))
                                         ->disabled(fn (Get $get): bool => (bool) $get('approved')),

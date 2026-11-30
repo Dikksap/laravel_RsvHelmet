@@ -9,6 +9,7 @@ use App\Filament\Pages\BomBuilder;
 use App\Filament\Pages\DaftarBarangEksternal;
 use App\Filament\Pages\InventoryBalanceSummary;
 use App\Filament\Pages\ItemRequestSettings;
+use App\Filament\Pages\ItemRequestSummary;
 use App\Filament\Pages\StockCard;
 use App\Filament\Resources\Brands\BrandResource;
 use App\Filament\Resources\Deliveries\DeliveryResource;
@@ -91,6 +92,7 @@ class WarehouseResourcesTest extends TestCase
             StockCard::class => ['Gudang', 'Kartu Stok'],
             StockOpnameResource::class => ['Gudang', 'Stok Opname'],
             ItemRequestResource::class => ['Permintaan Barang', 'Daftar Permintaan'],
+            ItemRequestSummary::class => ['Permintaan Barang', 'Rekap Barang Diminta'],
             ItemRequestSettings::class => ['Permintaan Barang', 'Pengaturan Permintaan'],
             DeliveryResource::class => ['Pengiriman', 'Daftar Pengiriman'],
             ProductionBatchResource::class => ['Produksi', 'Batch Produksi'],
@@ -168,6 +170,7 @@ class WarehouseResourcesTest extends TestCase
             'Transaksi Stok',
             'Kartu Stok',
             'Daftar Permintaan',
+            'Rekap Barang Diminta',
             'Pengaturan Permintaan',
             'Daftar Pengiriman',
             'Batch Produksi',

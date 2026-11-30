@@ -129,6 +129,11 @@ class Item extends Model
         return $this->hasMany(InventoryBalance::class);
     }
 
+    public function itemRequestLines(): HasMany
+    {
+        return $this->hasMany(ItemRequestLine::class);
+    }
+
     public function inventoryMovements(): HasMany
     {
         return $this->hasMany(InventoryMovement::class);
