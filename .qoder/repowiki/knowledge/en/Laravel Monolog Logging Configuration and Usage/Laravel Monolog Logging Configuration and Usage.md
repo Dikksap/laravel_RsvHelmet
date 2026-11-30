@@ -6,70 +6,69 @@ scope:
     - '**'
 source_files:
     - config/logging.php
+    - .env.example
     - app/Services/ExternalBarangApiService.php
     - app/Services/ExternalBarangSyncService.php
+    - app/Console/Commands/SyncExternalBarangCommand.php
 ---
 
-## Overview
+## System Overview
 
-The application uses Laravel's built-in logging subsystem, which is backed by **Monolog**. There is no custom logger wrapper or third-party logging library beyond Monolog; all log output goes through `Illuminate\Support\Facades\Log`.
+The application uses Laravel's built-in logging subsystem, which is a thin wrapper around the **Monolog** PHP library. There is no custom logger class or framework — all log output goes through Laravel's `Illuminate\Support\Facades\Log` facade (or via dependency injection of `Psr\Log\LoggerInterface`).
 
-## Configuration (`config/logging.php`)
+## Configuration
 
-- Default channel: `stack`, composed from a comma-separated list in `LOG_STACK` (defaulting to `single`).
-- Channels defined:
-  - `stack` — aggregates one or more child channels via `explode(',', env('LOG_STACK', 'single'))`.
-  - `single` — writes to `storage_path('logs/laravel.log')` with level from `LOG_LEVEL` (default `debug`) and `replace_placeholders => true`.
-  - `daily` — same path as `single`, rotates after `LOG_DAILY_DAYS` (default 14).
-  - `monthly` — rotates monthly, keeps 3 files.
-  - `slack` — sends critical-level messages to a Slack webhook (`LOG_SLACK_WEBHOOK_URL`), username from `APP_NAME`, emoji `:boom:`.
-  - `papertrail` — Monolog handler using `SyslogUdpHandler`, configured via `PAPERTRAIL_URL`/`PAPERTRAIL_PORT`; includes `PsrLogMessageProcessor`.
-  - `stderr` — streams to `php://stderr` via `StreamHandler`, also uses `PsrLogMessageProcessor` and an optional `LOG_STDERR_FORMATTER`.
-  - `syslog` — native syslog driver with configurable facility.
-  - `errorlog` — PHP error_log driver.
-  - `null` — `NullHandler` sink for discarding logs.
-  - `emergency` — fallback emergency writer to `storage_path('logs/laravel.log')`.
-- Deprecations are routed to a separate `deprecations.channel` (default `null`) with optional trace.
+- **Config file:** `config/logging.php`
+- **Default channel:** `stack` (a Monolog stack), composed from channels listed in `LOG_STACK` env var.
+- **Available channels defined in config:** `single`, `daily`, `monthly`, `slack`, `papertrail`, `stderr`, `syslog`, `errorlog`, `null`, plus an `emergency` fallback path.
+- **Deprecations channel:** `null` by default (`LOG_DEPRECATIONS_CHANNEL=null`), with trace disabled.
+- **Placeholder replacement:** enabled on most channels (`replace_placeholders => true`) so `{foo}` placeholders in messages are interpolated before writing.
+- **PSR processor:** `PsrLogMessageProcessor` is attached to the `papertrail` and `stderr` channels, enabling structured PSR-3 context arrays to be serialized into the log line.
 
-All levels and destinations are driven by environment variables (`LOG_CHANNEL`, `LOG_STACK`, `LOG_LEVEL`, `LOG_DAILY_DAYS`, `LOG_SLACK_*`, `LOG_PAPERTRAIL_HANDLER`, `LOG_SYSLOG_FACILITY`, `LOG_STDERR_FORMATTER`). No hardcoded sinks exist outside this config file.
+Environment variables controlling behavior (from `.env.example`):
 
-## Log Levels Used
+| Variable | Default | Meaning |
+|---|---:|---|
+| `LOG_CHANNEL` | `stack` | Default channel |
+| `LOG_STACK` | `single` | Comma-separated list of channels to include in the stack |
+| `LOG_LEVEL` | `debug` | Minimum level for each channel |
+| `LOG_DEPRECATIONS_CHANNEL` | `null` | Where deprecation warnings go |
+| `LOG_DAILY_DAYS` | `14` | Rotation retention for `daily` channel |
+| `LOG_SLACK_WEBHOOK_URL` / `LOG_SLACK_USERNAME` / `LOG_SLACK_EMOJI` | — | Slack alerting sink |
+| `LOG_STDERR_FORMATTER` | — | Custom formatter for stderr channel |
+| `LOG_SYSLOG_FACILITY` | `LOG_USER` | Syslog facility |
+| `LOG_PAPERTRAIL_HANDLER` | `SyslogUdpHandler::class` | Papertrail UDP handler |
+| `PAPERTRAIL_URL` / `PAPERTRAIL_PORT` | — | Papertrail connection target |
 
-Across the codebase, only two levels are used:
+## Sinks and Routing
 
-- `Log::warning(...)` — non-fatal failures, e.g. external API returning a non-successful HTTP response.
-- `Log::error(...)` — exceptions thrown during HTTP calls or database operations.
+- **Development/default:** `storage/logs/laravel.log` via the `single` driver (file sink).
+- **Rotated files:** `daily` driver writes to the same path but rotates after `LOG_DAILY_DAYS` days.
+- **Stdout/stderr:** `stderr` channel writes to `php://stderr`, intended for containerized environments where stdout/stderr is collected by the orchestrator.
+- **External sinks:** `slack` (webhook), `papertrail` (UDP syslog), `syslog`, `errorlog` are pre-configured but not active unless their env vars are set.
+- **Null sink:** `null` channel discards everything; used for deprecations and testing.
 
-No `info`, `debug`, `critical`, `alert`, or `notice` calls were found in the application source.
+There is no per-channel routing based on log level beyond what each channel's own `level` setting controls. The `stack` channel fans out to every channel listed in `LOG_STACK`.
 
-## Structured Fields
+## Usage Patterns in Code
 
-Every log call passes a second argument array of key/value context fields. Observed field names include:
+Structured logging is used sparingly and only in two service classes under `app/Services/`:
 
-- `status`, `body` (HTTP response metadata on failed requests)
-- `error` (exception message)
-- `kodeBarang` (domain identifier)
-- `error` + domain-specific keys in `ExternalBarangSyncService`
+- `app/Services/ExternalBarangApiService.php` — calls `Log::warning()` and `Log::error()` with contextual arrays describing API failures (e.g., failed fetch, connection error, detail/rekap variant errors).
+- `app/Services/ExternalBarangSyncService.php` — calls `Log::error()` when recording unit stock fails.
 
-There is no shared log-context provider, middleware, or PSR-3 processor that injects request IDs, user IDs, or correlation IDs into every log line; context is attached per-call at the site of the log statement.
+Console commands use the command-line helpers `$this->info()` / `$this->error()` rather than the Log facade.
 
-## Where Logging Is Used
+Filament UI feedback uses Filament notification builders (`->warning()`, `->info()`) rather than the application logger — these are user-facing notifications, not server logs.
 
-Logging is concentrated in the integration services that talk to the external Barang API:
-
-- `app/Services/ExternalBarangApiService.php` — wraps HTTP client calls; logs warnings/errors around failed responses and caught exceptions.
-- `app/Services/ExternalBarangSyncService.php` — logs errors when recording unit stock fails.
-
-Other service classes (`BatchProgressService`, `BomExplosionService`, `StockMovementService`, etc.) do not emit logs directly.
-
-## Output Files
-
-The default `single` channel writes to `storage/logs/laravel.log`. The repository ships with both `storage/logs/laravel.log` and `storage/logs/browser.log` present, but `browser.log` is not referenced by any config channel and appears to be produced by a browser-side logger rather than the PHP stack.
+No other source files in the repository call `Log::`, `logger(`, or `->log(`.
 
 ## Conventions Observed
 
-- External/integration failures are logged with `Log::warning` for recoverable non-2xx responses and `Log::error` for caught exceptions.
-- Log messages use a class-prefixed prefix (e.g. `ExternalBarangApiService: ...`) so the origin is visible in flat log files.
-- Context is always passed as an associative array alongside the message string.
-- No custom formatter or processor is registered beyond the defaults; structured JSON output depends on the downstream sink (e.g. Papertrail) rather than being enforced by the app.
-- All logging configuration is centralized in `config/logging.php` and parameterized exclusively through `.env` variables.
+- All production-relevant logging goes through `Illuminate\Support\Facades\Log` (the `Log` facade); there is no custom logger abstraction.
+- Contextual data is passed as associative arrays to `Log::warning()` / `Log::error()` (PSR-3 style) — e.g. `[ 'reason' => ..., 'detail' => ... ]`.
+- Message strings are written in Indonesian (e.g. `"Gagal mengambil daftar barang"`, `"Error koneksi ke API barang"`), matching the rest of the application's language.
+- Console I/O uses `$this->info()` / `$this->error()` on Artisan commands, not the Log facade.
+- User-visible status messages in the Filament admin panel use Filament notification builders (`->warning()`, `->info()`) instead of the logger.
+- Deprecation logging is intentionally silenced in the default environment (`LOG_DEPRECATIONS_CHANNEL=null`).
+- Placeholder replacement is enabled globally on file-based channels, allowing `{variable}` interpolation in log messages.

@@ -1,0 +1,10 @@
+schema_version: 1
+module_path: item_request_summary
+title: Rekap Barang Diminta — Item Request Summary Page
+scope:
+    - app/Filament/Pages/ItemRequestSummary.php
+    - resources/views/filament/pages/item-request-summary.blade.php
+    - tests/Feature/ItemRequestSummaryTest.php
+source_files: []
+depends_on: []
+related_to: []

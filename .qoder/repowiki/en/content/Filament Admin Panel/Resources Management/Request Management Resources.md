@@ -20,6 +20,13 @@
 - [item-request.blade.php](file://resources/views/pdf/item-request.blade.php)
 </cite>
 
+## Update Summary
+**Changes Made**
+- Enhanced approval workflow UI with expanded modal width and improved column layouts
+- Refactored form schema to use TextEntry components for better display consistency
+- Upgraded rejection note field with autosize functionality for improved user experience
+- Updated table column configurations for better readability and usability
+
 ## Table of Contents
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
@@ -181,12 +188,14 @@ Key behaviors:
 - Reject action requires rejection note and marks all lines rejected
 - Refreshes form state after actions
 
+**Updated** Enhanced approval workflow with expanded modal width (SixExtraLarge), improved column widths, refactored form schema using TextEntry components, and upgraded rejection note field to Textarea with autosize functionality.
+
 ```mermaid
 flowchart TD
 Start([Approve Action]) --> CheckSettings["Check warehouse settings configured?"]
 CheckSettings --> |No| ShowTooltip["Show tooltip to configure settings"]
 CheckSettings --> |Yes| LoadDefaults["Load approval line defaults<br/>with requested qty and available stock"]
-LoadDefaults --> Modal["Render approval modal with repeater"]
+LoadDefaults --> Modal["Render approval modal with repeater<br/>(SixExtraLarge width)"]
 Modal --> Validate["Validate per-line decisions"]
 Validate --> |Invalid| Halt["Halt and show error notification"]
 Validate --> |Valid| CallService["Call ItemRequestService.approve()"]
@@ -350,6 +359,45 @@ SaveRequest --> E([return updated request])
 **Section sources**
 - [ItemRequestService.php:22-258](file://app/Services/ItemRequestService.php#L22-L258)
 
+### Enhanced Approval Workflow UI
+**New Section** The approval workflow has been significantly enhanced with improved user interface components:
+
+Key improvements:
+- **Expanded Modal Width**: Single approval modal uses SixExtraLarge width for better content display
+- **Improved Column Layouts**: Optimized column widths for better readability (e.g., Barang 28%, Diminta 9%, Stok asal 12%)
+- **TextEntry Components**: Refactored form schema to use TextEntry components for consistent display formatting
+- **Enhanced Rejection Notes**: Upgraded to Textarea with autosize functionality for better user experience
+
+Implementation details:
+- Modal width set to `Width::SixExtraLarge` for single approval actions
+- Column widths optimized for different contexts (single vs bulk approval)
+- TextEntry components used for read-only display fields like item labels and quantities
+- Textarea with `autosize()` method for rejection notes to automatically adjust height
+
+```mermaid
+flowchart TD
+UIEnhancement[UI Enhancement] --> ModalWidth[Modal Width Expansion]
+UIEnhancement --> ColumnLayout[Column Layout Optimization]
+UIEnhancement --> TextEntry[TextEntry Components]
+UIEnhancement --> Autosize[Autosize Functionality]
+ModalWidth --> SixXL[SixExtraLarge Width]
+ColumnLayout --> OptimizedCols[Optimized Column Percentages]
+TextEntry --> ConsistentDisplay[Consistent Display Format]
+Autosize --> BetterUX[Improved User Experience]
+```
+
+**Diagram sources**
+- [ItemRequestResource.php:288-288](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L288-L288)
+- [ItemRequestResource.php:483-498](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L483-L498)
+- [ItemRequestResource.php:504-519](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L504-L519)
+- [ItemRequestResource.php:529-535](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L529-L535)
+
+**Section sources**
+- [ItemRequestResource.php:288-288](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L288-L288)
+- [ItemRequestResource.php:483-498](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L483-L498)
+- [ItemRequestResource.php:504-519](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L504-L519)
+- [ItemRequestResource.php:529-535](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L529-L535)
+
 ### PDF Generation Integration
 Responsibilities:
 - Generate downloadable PDF for a given request
@@ -490,8 +538,7 @@ EXTERNAL_SYNCED_BARANG ||--|| INVENTORY_MOVEMENT : "records"
 - Pagination and limits: External sync respects page size and can iterate all pages; default limit capped to avoid large payloads.
 - Query optimization: Relations are preloaded where needed (e.g., lines with item base unit) to reduce N+1 queries.
 - Validation early exit: Invalid inputs halt processing early to minimize unnecessary work.
-
-[No sources needed since this section provides general guidance]
+- UI performance: Enhanced modal width and optimized column layouts improve rendering performance for large datasets.
 
 ## Troubleshooting Guide
 Common issues and resolutions:
@@ -506,6 +553,9 @@ Common issues and resolutions:
   - Configure ExternalItemMapping for the reported external variant IDs.
 - External API connectivity errors:
   - Verify base URL and timeout configuration; check logs for connection errors.
+- Approval modal display issues:
+  - The enhanced SixExtraLarge modal width should accommodate all content properly.
+  - Column widths are optimized for better readability on various screen sizes.
 
 **Section sources**
 - [ItemRequestResource.php:222-233](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L222-L233)
@@ -513,8 +563,7 @@ Common issues and resolutions:
 - [ItemRequestService.php:112-116](file://app/Services/ItemRequestService.php#L112-L116)
 - [ExternalBarangSyncService.php:121-140](file://app/Services/ExternalBarangSyncService.php#L121-L140)
 - [ExternalBarangApiService.php:42-54](file://app/Services/ExternalBarangApiService.php#L42-L54)
+- [ItemRequestResource.php:288-288](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L288-L288)
 
 ## Conclusion
-The request management resources provide a robust workflow for submitting, approving, and documenting item requests, while integrating seamlessly with external production systems. Approval logic ensures data integrity and accurate stock transfers, and external synchronization keeps inventory aligned with production output. Administrators can manage mappings and monitor sync outcomes through dedicated Filament resources and console tools.
-
-[No sources needed since this section summarizes without analyzing specific files]
+The request management resources provide a robust workflow for submitting, approving, and documenting item requests, while integrating seamlessly with external production systems. The recent enhancements to the approval workflow UI—including expanded modal width, improved column layouts, TextEntry component usage, and autosize functionality—significantly improve the user experience for administrators managing item requests. Approval logic ensures data integrity and accurate stock transfers, and external synchronization keeps inventory aligned with production output. Administrators can manage mappings and monitor sync outcomes through dedicated Filament resources and console tools.

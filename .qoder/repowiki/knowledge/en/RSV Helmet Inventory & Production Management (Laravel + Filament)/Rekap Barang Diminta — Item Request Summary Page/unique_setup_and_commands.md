@@ -1,0 +1,1 @@
+Tests require `RefreshDatabase` and an authenticated user (`actingAs(User::factory()->create())`); they also rely on `ItemRequestSetting::current()` having `warehouse_id` / `destination_warehouse_id` set via the helper `prepareWarehousesAndItem` before asserting stock behavior.

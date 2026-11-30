@@ -1,0 +1,4 @@
+- Domain state lives in Eloquent models under `app/Models`, while multi-model workflows are delegated to single-responsibility classes under `app/Services`.
+- Filament admin features follow the per-resource directory layout: a `Resource` class paired with `Pages/{Create,Edit,List}` and optional `RelationManagers` under `app/Filament/Resources/<Entity>/`.
+- Database changes are expressed as timestamp-prefixed migration files under `database/migrations/`, with corresponding factories under `database/factories/` mirroring each model.
+- Feature tests live in `tests/Feature` grouped by domain area (e.g., DeliveryTest, ProductionBatchTest, ItemRequestApprovalTest) rather than by layer.

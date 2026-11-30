@@ -12,7 +12,9 @@ use App\Models\ItemRequestSetting;
 use App\Services\ItemRequestService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
@@ -30,8 +32,12 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
@@ -210,7 +216,46 @@ class ItemRequestResource extends Resource
                 SelectFilter::make('warehouse_id')
                     ->label('Gudang asal')
                     ->relationship('warehouse', 'name'),
+                Filter::make('request_date')
+                    ->label('Rentang tanggal pengajuan')
+                    ->schema([
+                        DatePicker::make('from')
+                            ->label('Dari tanggal')
+                            ->placeholder('Semua tanggal'),
+                        DatePicker::make('until')
+                            ->label('Sampai tanggal')
+                            ->placeholder('Semua tanggal'),
+                    ])
+                    ->columns(2)
+                    ->query(fn (Builder $query, array $data): Builder => self::whereCreatedBetween(
+                        $query,
+                        $data['from'] ?? null,
+                        $data['until'] ?? null,
+                    ))
+                    ->indicateUsing(function (array $state): array {
+                        $indicators = [];
+
+                        if (filled($state['from'] ?? null)) {
+                            $indicators[] = 'Dari '.Carbon::parse($state['from'])->format('d/m/Y');
+                        }
+
+                        if (filled($state['until'] ?? null)) {
+                            $indicators[] = 'Sampai '.Carbon::parse($state['until'])->format('d/m/Y');
+                        }
+
+                        return $indicators;
+                    }),
+                SelectFilter::make('request_period')
+                    ->label('Periode pengajuan')
+                    ->options([
+                        'today' => 'Hari ini',
+                        'last_7_days' => '7 hari terakhir',
+                        'last_30_days' => '30 hari terakhir',
+                        'this_month' => 'Bulan ini',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => self::applyRequestPeriod($query, $data['value'] ?? null)),
             ])
+            ->checkIfRecordIsSelectableUsing(fn (ItemRequest $record): bool => $record->isPending())
             ->recordActions([
                 EditAction::make()
                     ->iconButton(),
@@ -218,6 +263,9 @@ class ItemRequestResource extends Resource
                     ->iconButton(),
                 self::rejectAction()
                     ->iconButton(),
+            ])
+            ->bulkActions([
+                self::approveBulkAction(),
             ])
             ->defaultSort('created_at', 'desc')
             ->infinite(perPage: 50);
@@ -241,72 +289,7 @@ class ItemRequestResource extends Resource
             ->fillForm(fn (ItemRequest $record): array => [
                 'lines' => self::approvalLineDefaults($record),
             ])
-            ->schema(function (): array {
-                $settings = self::settings();
-
-                return [
-                    Section::make('Tujuan pemindahan')
-                        ->columns(2)
-                        ->schema([
-                            TextEntry::make('origin_warehouse')
-                                ->label('Gudang asal')
-                                ->state($settings?->warehouse?->name ?? 'Belum diatur'),
-                            TextEntry::make('destination_warehouse')
-                                ->label('Gudang tujuan')
-                                ->state($settings?->destinationWarehouse?->name ?? 'Belum diatur'),
-                            Textarea::make('note')
-                                ->label('Catatan')
-                                ->rows(2)
-                                ->columnSpanFull(),
-                        ]),
-                    Section::make('Keputusan per barang')
-                        ->description('Jumlah yang disetujui tidak boleh melebihi jumlah yang diminta. Stok barang yang disetujui dipindahkan dari gudang asal ke gudang tujuan.')
-                        ->schema([
-                            Repeater::make('lines')
-                                ->hiddenLabel()
-                                ->table([
-                                    TableColumn::make('Barang')->width('28%'),
-                                    TableColumn::make('Diminta')->width('9%'),
-                                    TableColumn::make('Stok asal')->width('12%'),
-                                    TableColumn::make('Setujui')->width('8%'),
-                                    TableColumn::make('Jumlah disetujui')->width('12%')->wrapHeader(),
-                                    TableColumn::make('Alasan penolakan')->width('31%')->wrapHeader(),
-                                ])
-                                ->schema([
-                                    Hidden::make('line_id'),
-                                    Hidden::make('requested_quantity'),
-                                    TextEntry::make('item_label')
-                                        ->hiddenLabel()
-                                        ->wrap(),
-                                    TextEntry::make('requested_display')
-                                        ->hiddenLabel(),
-                                    TextEntry::make('available_display')
-                                        ->hiddenLabel()
-                                        ->wrap(),
-                                    Toggle::make('approved')
-                                        ->hiddenLabel(),
-                                    TextInput::make('quantity')
-                                        ->hiddenLabel()
-                                        ->numeric()
-                                        ->minValue(0.001)
-                                        ->maxValue(fn (Get $get): ?float => filled($get('requested_quantity')) ? (float) $get('requested_quantity') : null)
-                                        ->required(fn (Get $get): bool => (bool) $get('approved'))
-                                        ->disabled(fn (Get $get): bool => ! (bool) $get('approved')),
-                                    Textarea::make('rejection_note')
-                                        ->hiddenLabel()
-                                        ->rows(1)
-                                        ->autosize()
-                                        ->maxLength(255)
-                                        ->required(fn (Get $get): bool => ! (bool) $get('approved'))
-                                        ->disabled(fn (Get $get): bool => (bool) $get('approved')),
-                                ])
-                                ->addable(false)
-                                ->deletable(false)
-                                ->reorderable(false)
-                                ->columnSpanFull(),
-                        ]),
-                ];
-            })
+            ->schema(fn (): array => self::approvalSchema(withRequestColumn: false))
             ->action(function (ItemRequest $record, array $data, Action $action, Component $livewire): void {
                 try {
                     app(ItemRequestService::class)->approve($record, $data);
@@ -390,6 +373,176 @@ class ItemRequestResource extends Resource
             });
     }
 
+    public static function approveBulkAction(): BulkAction
+    {
+        return BulkAction::make('approve_selected')
+            ->label('Setujui terpilih')
+            ->icon('heroicon-o-check-circle')
+            ->color('success')
+            ->disabled(fn (): bool => ! self::settingsConfigured())
+            ->tooltip(fn (): ?string => self::settingsConfigured()
+                ? null
+                : 'Atur gudang asal dan tujuan di menu Pengaturan Permintaan terlebih dahulu.')
+            ->modalHeading('Setujui permintaan terpilih')
+            ->modalDescription('Barang yang sama dari beberapa permintaan digabung menjadi satu baris dengan jumlah yang dijumlahkan. Jumlah yang disetujui dibagikan berurutan ke tiap permintaan sesuai tanggal pengajuan, dan barang yang tidak dicentang akan ditolak.')
+            ->modalSubmitActionLabel('Simpan keputusan')
+            ->modalWidth(Width::SevenExtraLarge)
+            ->fillForm(fn (Collection $records): array => [
+                'lines' => self::bulkApprovalRowDefaults($records),
+            ])
+            ->schema(fn (): array => self::approvalSchema(withRequestColumn: true))
+            ->deselectRecordsAfterCompletion()
+            ->action(function (Collection $records, array $data): void {
+                $decisions = [];
+
+                foreach (collect($data['lines'] ?? [])->filter(fn (mixed $row): bool => is_array($row)) as $row) {
+                    foreach (self::distributeApprovalRow($row) as $requestId => $requestDecisions) {
+                        $decisions[$requestId] = [...($decisions[$requestId] ?? []), ...$requestDecisions];
+                    }
+                }
+
+                $processed = 0;
+                $failures = [];
+
+                foreach ($records as $record) {
+                    /** @var ItemRequest $record */
+                    $rows = $decisions[(string) $record->getKey()] ?? [];
+
+                    if ($rows === []) {
+                        continue;
+                    }
+
+                    try {
+                        app(ItemRequestService::class)->approve($record, [
+                            'note' => $data['note'] ?? null,
+                            'lines' => $rows,
+                        ]);
+
+                        $processed++;
+                    } catch (ValidationException $exception) {
+                        $failures[$record->code] = collect($exception->errors())->flatten()->first();
+                    }
+                }
+
+                if ($processed > 0) {
+                    Notification::make()
+                        ->success()
+                        ->title($processed.' permintaan diproses')
+                        ->body('Keputusan persetujuan sudah disimpan dan stok barang yang disetujui sudah dipindahkan.')
+                        ->send();
+                }
+
+                if ($failures !== []) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Sebagian permintaan gagal diproses')
+                        ->body(collect($failures)
+                            ->map(fn (string $message, int|string $code): string => $code.': '.$message)
+                            ->implode("\n"))
+                        ->persistent()
+                        ->send();
+                }
+            });
+    }
+
+    /**
+     * @return array<int, Section>
+     */
+    private static function approvalSchema(bool $withRequestColumn): array
+    {
+        $settings = self::settings();
+
+        return [
+            Section::make('Tujuan pemindahan')
+                ->columns(2)
+                ->schema([
+                    TextEntry::make('origin_warehouse')
+                        ->label('Gudang asal')
+                        ->state($settings?->warehouse?->name ?? 'Belum diatur'),
+                    TextEntry::make('destination_warehouse')
+                        ->label('Gudang tujuan')
+                        ->state($settings?->destinationWarehouse?->name ?? 'Belum diatur'),
+                    Textarea::make('note')
+                        ->label('Catatan')
+                        ->rows(2)
+                        ->columnSpanFull(),
+                ]),
+            Section::make('Keputusan per barang')
+                ->description('Jumlah yang disetujui tidak boleh melebihi jumlah yang diminta. Stok barang yang disetujui dipindahkan dari gudang asal ke gudang tujuan.')
+                ->schema([
+                    self::approvalRepeater($withRequestColumn)
+                        ->columnSpanFull(),
+                ]),
+        ];
+    }
+
+    private static function approvalRepeater(bool $withRequestColumn): Repeater
+    {
+        $columns = $withRequestColumn
+            ? [
+                TableColumn::make('Permintaan')->width('14%'),
+                TableColumn::make('Barang')->width('22%'),
+                TableColumn::make('Diminta')->width('8%'),
+                TableColumn::make('Stok asal')->width('10%'),
+                TableColumn::make('Setujui')->width('7%'),
+                TableColumn::make('Jumlah disetujui')->width('11%')->wrapHeader(),
+                TableColumn::make('Alasan penolakan')->width('28%')->wrapHeader(),
+            ]
+            : [
+                TableColumn::make('Barang')->width('28%'),
+                TableColumn::make('Diminta')->width('9%'),
+                TableColumn::make('Stok asal')->width('12%'),
+                TableColumn::make('Setujui')->width('8%'),
+                TableColumn::make('Jumlah disetujui')->width('12%')->wrapHeader(),
+                TableColumn::make('Alasan penolakan')->width('31%')->wrapHeader(),
+            ];
+
+        $rowSchema = [];
+
+        if ($withRequestColumn) {
+            $rowSchema[] = Hidden::make('lines_json');
+            $rowSchema[] = TextEntry::make('request_codes')
+                ->hiddenLabel()
+                ->wrap();
+        } else {
+            $rowSchema[] = Hidden::make('line_id');
+        }
+
+        $rowSchema[] = Hidden::make('requested_quantity');
+        $rowSchema[] = TextEntry::make('item_label')
+            ->hiddenLabel()
+            ->wrap();
+        $rowSchema[] = TextEntry::make('requested_display')
+            ->hiddenLabel();
+        $rowSchema[] = TextEntry::make('available_display')
+            ->hiddenLabel()
+            ->wrap();
+        $rowSchema[] = Toggle::make('approved')
+            ->hiddenLabel();
+        $rowSchema[] = TextInput::make('quantity')
+            ->hiddenLabel()
+            ->numeric()
+            ->minValue(0.001)
+            ->maxValue(fn (Get $get): ?float => filled($get('requested_quantity')) ? (float) $get('requested_quantity') : null)
+            ->required(fn (Get $get): bool => (bool) $get('approved'))
+            ->disabled(fn (Get $get): bool => ! (bool) $get('approved'));
+        $rowSchema[] = Textarea::make('rejection_note')
+            ->hiddenLabel()
+            ->rows(1)
+            ->autosize()
+            ->maxLength(255)
+            ->required(fn (Get $get): bool => ! (bool) $get('approved'))
+            ->disabled(fn (Get $get): bool => (bool) $get('approved'));
+
+        return Repeater::make('lines')
+            ->hiddenLabel()
+            ->table($columns)
+            ->schema($rowSchema)
+            ->addable(false)
+            ->deletable(false)
+            ->reorderable(false);
+    }
+
     private static function settings(): ?ItemRequestSetting
     {
         return ItemRequestSetting::query()
@@ -430,9 +583,7 @@ class ItemRequestResource extends Resource
 
                 return [
                     'line_id' => $line->getKey(),
-                    'item_label' => filled($line->item)
-                        ? $line->item->item_code.' — '.$line->item->item_name
-                        : ($line->requested_item_name ?? '—'),
+                    'item_label' => self::lineDisplayLabel($line),
                     'requested_quantity' => $requested,
                     'requested_display' => Number::format($requested, maxPrecision: 3, locale: app()->getLocale()),
                     'available_display' => $available === null
@@ -449,6 +600,198 @@ class ItemRequestResource extends Resource
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * Barang yang sama dari beberapa permintaan digabung menjadi satu baris dengan
+     * jumlah yang dijumlahkan, sehingga keputusan diambil sekali per barang.
+     *
+     * @param  Collection<int, ItemRequest>  $records
+     * @return array<int, array<string, mixed>>
+     */
+    private static function bulkApprovalRowDefaults(Collection $records): array
+    {
+        $requests = $records
+            ->filter(fn (ItemRequest $record): bool => $record->isPending())
+            ->sortBy(fn (ItemRequest $record): string => sprintf(
+                '%s-%s',
+                $record->created_at?->getTimestamp() ?? 0,
+                $record->getKey(),
+            ))
+            ->values();
+
+        if ($requests->isEmpty()) {
+            return [];
+        }
+
+        $requests->each(fn (ItemRequest $record): ItemRequest => $record->loadMissing(['lines.item.baseUom']));
+
+        $warehouseId = self::settings()?->warehouse_id;
+
+        $itemIds = $requests
+            ->flatMap(fn (ItemRequest $record): array => $record->lines->pluck('item_id')->filter()->all())
+            ->unique()
+            ->values()
+            ->all();
+
+        $balances = blank($warehouseId)
+            ? collect()
+            : InventoryBalance::query()
+                ->where('warehouse_id', $warehouseId)
+                ->whereIn('item_id', $itemIds)
+                ->pluck('quantity_on_hand', 'item_id');
+
+        $groups = [];
+
+        foreach ($requests as $request) {
+            foreach ($request->lines->sortBy('id') as $line) {
+                $key = self::approvalGroupKey($line);
+
+                $groups[$key] ??= [
+                    'item_id' => $line->item_id,
+                    'item_label' => self::lineDisplayLabel($line),
+                    'request_codes' => [],
+                    'requested_quantity' => 0.0,
+                    'lines' => [],
+                ];
+
+                $groups[$key]['requested_quantity'] += (float) $line->quantity;
+                $groups[$key]['request_codes'][$request->code] = $request->code;
+                $groups[$key]['lines'][] = [
+                    'request_id' => (string) $request->getKey(),
+                    'line_id' => (string) $line->getKey(),
+                    'quantity' => (float) $line->quantity,
+                ];
+            }
+        }
+
+        $rows = [];
+
+        foreach ($groups as $group) {
+            $requested = (float) $group['requested_quantity'];
+            $available = blank($group['item_id']) ? null : (float) ($balances[$group['item_id']] ?? 0);
+            $canApprove = $available !== null && $available > 0;
+
+            $rows[] = [
+                'lines_json' => json_encode($group['lines']),
+                'request_codes' => implode(', ', $group['request_codes']),
+                'item_label' => $group['item_label'],
+                'requested_quantity' => $requested,
+                'requested_display' => Number::format($requested, maxPrecision: 3, locale: app()->getLocale()),
+                'available_display' => $available === null
+                    ? 'Belum dipetakan'
+                    : Number::format($available, maxPrecision: 3, locale: app()->getLocale()),
+                'approved' => $canApprove,
+                'quantity' => $canApprove ? min($requested, $available) : $requested,
+                'rejection_note' => $canApprove
+                    ? null
+                    : ($available === null
+                        ? 'Barang belum dipetakan.'
+                        : 'Stok gudang asal tidak tersedia.'),
+            ];
+        }
+
+        return $rows;
+    }
+
+    private static function approvalGroupKey(ItemRequestLine $line): string
+    {
+        if (filled($line->item_id)) {
+            return 'item:'.$line->item_id;
+        }
+
+        return 'manual:'.mb_strtolower(trim((string) $line->requested_item_name));
+    }
+
+    /**
+     * Jumlah yang disetujui pada satu baris gabungan dibagikan berurutan ke tiap
+     * permintaan sesuai urutan baris saat baris dibentuk (tanggal pengajuan),
+     * sehingga keputusan per permintaan tetap bisa disimpan.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    private static function distributeApprovalRow(array $row): array
+    {
+        $lines = json_decode((string) ($row['lines_json'] ?? ''), true);
+
+        if (! is_array($lines) || $lines === []) {
+            return [];
+        }
+
+        $decisions = [];
+
+        if (! (bool) ($row['approved'] ?? false)) {
+            $note = trim((string) ($row['rejection_note'] ?? ''));
+
+            foreach ($lines as $line) {
+                $decisions[(string) ($line['request_id'] ?? '')][] = [
+                    'line_id' => $line['line_id'] ?? null,
+                    'approved' => false,
+                    'rejection_note' => $note,
+                ];
+            }
+
+            return $decisions;
+        }
+
+        $remaining = (float) ($row['quantity'] ?? 0);
+
+        foreach ($lines as $line) {
+            $granted = round(min((float) ($line['quantity'] ?? 0), max($remaining, 0.0)), 3);
+            $remaining = round($remaining - $granted, 3);
+
+            $decisions[(string) ($line['request_id'] ?? '')][] = $granted > 0
+                ? [
+                    'line_id' => $line['line_id'] ?? null,
+                    'approved' => true,
+                    'quantity' => $granted,
+                ]
+                : [
+                    'line_id' => $line['line_id'] ?? null,
+                    'approved' => false,
+                    'rejection_note' => 'Jumlah yang disetujui habis untuk barang ini.',
+                ];
+        }
+
+        return $decisions;
+    }
+
+    private static function lineDisplayLabel(ItemRequestLine $line): string
+    {
+        return filled($line->item)
+            ? $line->item->item_code.' — '.$line->item->item_name
+            : ($line->requested_item_name ?? '—');
+    }
+
+    private static function whereCreatedBetween(Builder $query, ?string $from, ?string $until): Builder
+    {
+        return $query
+            ->when(
+                filled($from),
+                fn (Builder $query): Builder => $query->whereDate('created_at', '>=', $from),
+            )
+            ->when(
+                filled($until),
+                fn (Builder $query): Builder => $query->whereDate('created_at', '<=', $until),
+            );
+    }
+
+    private static function applyRequestPeriod(Builder $query, ?string $period): Builder
+    {
+        [$from, $until] = match ($period) {
+            'today' => [now()->startOfDay(), now()->endOfDay()],
+            'last_7_days' => [now()->subDays(6)->startOfDay(), now()->endOfDay()],
+            'last_30_days' => [now()->subDays(29)->startOfDay(), now()->endOfDay()],
+            'this_month' => [now()->startOfMonth(), now()->endOfMonth()],
+            default => [null, null],
+        };
+
+        return self::whereCreatedBetween(
+            $query,
+            $from?->toDateString(),
+            $until?->toDateString(),
+        );
     }
 
     /**

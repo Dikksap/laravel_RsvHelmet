@@ -1,0 +1,5 @@
+- Conditional Eloquent aggregations are expressed as named aliases inside `withSum([... => fn(Builder $q) => ...])` so each approval status gets its own sum column (e.g. `pending_request_quantity`, `approved_request_quantity`).
+- Filter state is read from `$this->tableFilters[...]` and passed into query scopes via small helpers (`getRequestDateRange`, `getSelectedWarehouseIds`, `whereCreatedBetween`) rather than inline conditionals.
+- Numeric columns use `numeric(maxDecimalPlaces: 3)`, `alignEnd`, `weight('bold')`, and a `Sum::make()->label('Total')->numeric(maxDecimalPlaces: 3)` summarizer consistently across pending, approved, and stock columns.
+- Coloring of numeric cells is driven by closures over the record value (warning when pending > 0, success when approved > 0, danger when stock ≤ 0) instead of separate classes.
+- The summary stats card reuses the exact same filtered table query via `getFilteredTableQuery()` wrapped in a raw `DB::query()->fromSub(...)` aggregation, keeping table and summary logic in one place.

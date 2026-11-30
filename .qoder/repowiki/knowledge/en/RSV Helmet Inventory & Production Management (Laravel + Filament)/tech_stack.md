@@ -1,0 +1,1 @@
+PHP 8.3 + Laravel 13 framework; Filament v5 for the admin panel; barryvdh/laravel-dompdf for PDFs; mrpunyapal/filament-infinite-select and fibtegis/filament-infinite-scroll as Filament extensions; Vite for asset building; Docker + Nginx for containerized deployment.
