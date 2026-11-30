@@ -438,20 +438,7 @@ class InventoryMovementResource extends Resource
      */
     public static function batchOptions(?string $currentBatchId = null): array
     {
-        return ProductionBatch::query()
-            ->where(function (Builder $query) use ($currentBatchId): void {
-                $query->where('status', '!=', ProductionBatch::STATUS_CANCELLED);
-
-                if (filled($currentBatchId)) {
-                    $query->orWhereKey($currentBatchId);
-                }
-            })
-            ->orderByDesc('created_at')
-            ->get()
-            ->mapWithKeys(fn (ProductionBatch $batch): array => [
-                $batch->getKey() => "{$batch->batch_code} ({$batch->status_label})",
-            ])
-            ->all();
+        return ProductionBatch::selectableOptions($currentBatchId);
     }
 
     /**

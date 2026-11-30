@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\InventoryBalance;
 use App\Models\InventoryMovement;
 use App\Models\Item;
+use App\Models\ProductionBatch;
 use App\Models\StockOpname;
 use App\Models\StockOpnameLine;
 use App\Models\Warehouse;
@@ -20,10 +21,13 @@ class StockOpnameService
      */
     public function create(Warehouse $warehouse, array $attributes = []): StockOpname
     {
-        return DB::transaction(function () use ($warehouse, $attributes): StockOpname {
+        $productionBatchId = ProductionBatch::validateSelectable($attributes['production_batch_id'] ?? null);
+
+        return DB::transaction(function () use ($warehouse, $productionBatchId, $attributes): StockOpname {
             $opname = StockOpname::create([
                 'code' => $this->generateCode($warehouse),
                 'warehouse_id' => $warehouse->getKey(),
+                'production_batch_id' => $productionBatchId,
                 'status' => StockOpname::STATUS_DRAFT,
                 'note' => $attributes['note'] ?? null,
                 'created_by' => auth()->id(),
@@ -107,6 +111,7 @@ class StockOpnameService
                         'item_id' => $line->item_id,
                         'warehouse_id' => $locked->warehouse_id,
                         'quantity' => abs($delta),
+                        'production_batch_id' => $locked->production_batch_id,
                         'stock_opname_id' => $locked->getKey(),
                         'occurred_at' => $completedAt,
                         'reference' => $locked->code,
@@ -127,6 +132,29 @@ class StockOpnameService
                 'status' => StockOpname::STATUS_COMPLETED,
                 'completed_at' => $completedAt,
                 'completed_by' => auth()->id(),
+            ]);
+
+            return $locked->refresh();
+        });
+    }
+
+    /**
+     * Ubah batch produksi pada dokumen yang masih draft.
+     */
+    public function updateBatch(StockOpname $opname, ?string $productionBatchId): StockOpname
+    {
+        return DB::transaction(function () use ($opname, $productionBatchId): StockOpname {
+            /** @var StockOpname $locked */
+            $locked = StockOpname::query()->lockForUpdate()->findOrFail($opname->getKey());
+
+            if (! $locked->isDraft()) {
+                throw ValidationException::withMessages([
+                    'production_batch_id' => 'Batch hanya bisa diubah selama stok opname masih draft.',
+                ]);
+            }
+
+            $locked->update([
+                'production_batch_id' => ProductionBatch::validateSelectable($productionBatchId),
             ]);
 
             return $locked->refresh();

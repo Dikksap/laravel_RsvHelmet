@@ -3,10 +3,12 @@
 namespace App\Filament\Resources\StockOpnames\Pages;
 
 use App\Filament\Resources\StockOpnames\StockOpnameResource;
+use App\Models\ProductionBatch;
 use App\Models\StockOpname;
 use App\Services\StockOpnameService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\Select;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
@@ -30,6 +32,9 @@ class ViewStockOpname extends ViewRecord
                             ->label('Kode'),
                         TextEntry::make('warehouse.name')
                             ->label('Gudang'),
+                        TextEntry::make('productionBatch.batch_code')
+                            ->label('Batch produksi')
+                            ->placeholder('—'),
                         TextEntry::make('status')
                             ->label('Status')
                             ->badge()
@@ -68,6 +73,45 @@ class ViewStockOpname extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('setBatch')
+                ->label('Atur batch')
+                ->icon('heroicon-o-rectangle-stack')
+                ->color('gray')
+                ->visible(fn (StockOpname $record): bool => $record->isDraft())
+                ->modalHeading('Atur batch produksi')
+                ->modalDescription('Transaksi penyesuaian yang dibuat saat posting akan dicatat pada batch yang dipilih.')
+                ->modalSubmitActionLabel('Simpan')
+                ->fillForm(fn (StockOpname $record): array => [
+                    'production_batch_id' => $record->production_batch_id,
+                ])
+                ->schema([
+                    Select::make('production_batch_id')
+                        ->label('Batch produksi')
+                        ->options(fn (StockOpname $record): array => ProductionBatch::selectableOptions($record->production_batch_id))
+                        ->searchable()
+                        ->placeholder('Tanpa batch'),
+                ])
+                ->action(function (StockOpname $record, array $data): void {
+                    try {
+                        app(StockOpnameService::class)->updateBatch($record, $data['production_batch_id'] ?? null);
+                    } catch (ValidationException $exception) {
+                        Notification::make()
+                            ->danger()
+                            ->title('Batch gagal diubah')
+                            ->body(collect($exception->errors())->flatten()->first())
+                            ->persistent()
+                            ->send();
+
+                        throw new Halt;
+                    }
+
+                    $record->refresh();
+
+                    Notification::make()
+                        ->success()
+                        ->title('Batch produksi diperbarui')
+                        ->send();
+                }),
             Action::make('post')
                 ->label('Posting opname')
                 ->icon('heroicon-o-check-circle')

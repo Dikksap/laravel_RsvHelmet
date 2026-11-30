@@ -1,0 +1,1 @@
+Laravel-based warehouse, production batch, stock opname, and item request management system with a Filament admin panel, Livewire public forms, PDF generation, and external barang synchronization.

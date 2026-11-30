@@ -10,6 +10,7 @@ use App\Models\Delivery;
 use App\Models\InventoryBalance;
 use App\Models\InventoryMovement;
 use App\Models\Item;
+use App\Models\ProductionBatch;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\DeliveryService;
@@ -47,6 +48,134 @@ class DeliveryTest extends TestCase
         $this->assertStringStartsWith('SJ-'.$delivery->created_at->format('Ymd'), (string) $delivery->code);
         $this->assertSame(0, InventoryMovement::query()->count());
         $this->assertDatabaseCount('delivery_lines', 0);
+    }
+
+    public function test_delivery_can_be_created_with_a_production_batch(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $batch = ProductionBatch::factory()->create();
+
+        Livewire::test(CreateDelivery::class)
+            ->fillForm([
+                'warehouse_id' => $warehouse->getKey(),
+                'production_batch_id' => $batch->getKey(),
+                'recipient_name' => 'PT Contoh',
+                'delivery_date' => now()->toDateString(),
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $delivery = Delivery::query()->sole();
+
+        $this->assertSame($batch->getKey(), $delivery->production_batch_id);
+        $this->assertSame($batch->batch_code, $delivery->productionBatch->batch_code);
+    }
+
+    public function test_ship_records_outgoing_movements_with_the_delivery_batch(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $batch = ProductionBatch::factory()->create();
+        $item = Item::factory()->create(['is_stockable' => true, 'has_variants' => false]);
+        InventoryBalance::factory()->create([
+            'warehouse_id' => $warehouse->getKey(),
+            'item_id' => $item->getKey(),
+            'quantity_on_hand' => 10,
+        ]);
+
+        $delivery = Delivery::factory()->create([
+            'warehouse_id' => $warehouse->getKey(),
+            'production_batch_id' => $batch->getKey(),
+        ]);
+        $delivery->lines()->create([
+            'item_id' => $item->getKey(),
+            'quantity' => 4,
+        ]);
+
+        app(DeliveryService::class)->ship($delivery);
+
+        $movement = InventoryMovement::query()->sole();
+
+        $this->assertSame($batch->getKey(), $movement->production_batch_id);
+        $this->assertSame(InventoryMovement::TYPE_OUT_DELIVERY, $movement->type);
+    }
+
+    public function test_ship_without_batch_keeps_movements_unbatched(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $item = Item::factory()->create(['is_stockable' => true, 'has_variants' => false]);
+        InventoryBalance::factory()->create([
+            'warehouse_id' => $warehouse->getKey(),
+            'item_id' => $item->getKey(),
+            'quantity_on_hand' => 10,
+        ]);
+
+        $delivery = Delivery::factory()->create(['warehouse_id' => $warehouse->getKey()]);
+        $delivery->lines()->create([
+            'item_id' => $item->getKey(),
+            'quantity' => 2,
+        ]);
+
+        app(DeliveryService::class)->ship($delivery);
+
+        $this->assertNull(InventoryMovement::query()->sole()->production_batch_id);
+    }
+
+    public function test_draft_delivery_batch_can_be_changed_from_the_view_page(): void
+    {
+        $batch = ProductionBatch::factory()->create();
+        $delivery = Delivery::factory()->create();
+
+        Livewire::test(ViewDelivery::class, ['record' => $delivery->getRouteKey()])
+            ->callAction('setBatch', data: ['production_batch_id' => $batch->getKey()])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame($batch->getKey(), $delivery->fresh()->production_batch_id);
+    }
+
+    public function test_shipped_delivery_batch_cannot_be_changed(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $item = Item::factory()->create(['is_stockable' => true, 'has_variants' => false]);
+        InventoryBalance::factory()->create([
+            'warehouse_id' => $warehouse->getKey(),
+            'item_id' => $item->getKey(),
+            'quantity_on_hand' => 10,
+        ]);
+
+        $delivery = Delivery::factory()->create(['warehouse_id' => $warehouse->getKey()]);
+        $delivery->lines()->create([
+            'item_id' => $item->getKey(),
+            'quantity' => 1,
+        ]);
+
+        $service = app(DeliveryService::class);
+        $service->ship($delivery);
+
+        try {
+            $service->updateBatch($delivery->refresh(), ProductionBatch::factory()->create()->getKey());
+            $this->fail('Perubahan batch pada pengiriman terkirim seharusnya ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('production_batch_id', $exception->errors());
+        }
+    }
+
+    public function test_cancelled_batch_cannot_be_selected_for_a_delivery(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $batch = ProductionBatch::factory()->create(['status' => ProductionBatch::STATUS_CANCELLED]);
+
+        try {
+            app(DeliveryService::class)->create([
+                'warehouse_id' => $warehouse->getKey(),
+                'production_batch_id' => $batch->getKey(),
+                'recipient_name' => 'PT Contoh',
+            ]);
+            $this->fail('Batch yang dibatalkan seharusnya tidak bisa dipilih.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('production_batch_id', $exception->errors());
+        }
+
+        $this->assertSame(0, Delivery::query()->count());
     }
 
     public function test_ship_records_outgoing_movement_and_reduces_stock(): void

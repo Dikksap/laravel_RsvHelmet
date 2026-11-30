@@ -1,0 +1,8 @@
+Standard Laravel 13 application layered around three UI entry points:
+- Filament admin panel registered in `app/Providers/Filament/AdminPanelProvider` at `/admin`, organized by domain into Resources (`app/Filament/Resources/<Entity>/`) each containing a Resource class plus Pages (`Create|Edit|List|View<Entity>.php`) and optional RelationManagers; custom Widgets, Forms Components, Imports/Exports live under `app/Filament/`.
+- Public web routes in `routes/web.php` serve a Blade welcome page and a Livewire-driven Item Request form (`app/Livewire/ItemRequestForm.php`) plus signed PDF endpoints via `app/Http/Controllers/*PdfController`.
+- Business logic is extracted into domain Services under `app/Services/` (e.g. `BatchProgressService`, `BomExplosionService`, `StockMovementService`, `ExternalBarangSyncService`) consumed by both controllers and Filament pages.
+- Eloquent models in `app/Models/` mirror the migration schema in `database/migrations/`, with matching Factories in `database/factories/` and Seeders (`MasterDataSeeder`, `FinishGoodItemSeeder`, `MasterItemSeeder`).
+- Blade views are split between public layouts (`resources/views/layouts/public.blade.php`, `deliveries/`, `item-requests/`, `pdf/`) and Filament-rendered pages (`resources/views/filament/pages/`, `filament/partials/`).
+- External integration is isolated behind `ExternalBarangApiService` + `ExternalBarangSyncService` with a scheduled `SyncExternalBarangCommand` and supporting tables `external_item_mappings` / `external_synced_barangs`.
+- Deployment targets Docker/Nginx via `Dockerfile.prod`, `docker-compose.prod.yml`, `docker/production/entrypoint.sh`, and a CI pipeline in `.github/workflows/ci-cd.yml`.

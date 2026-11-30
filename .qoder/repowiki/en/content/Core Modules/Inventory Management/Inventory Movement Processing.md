@@ -17,6 +17,12 @@
 - [MassStockTransferTest.php](file://tests/Feature/MassStockTransferTest.php)
 - [DeliveryTest.php](file://tests/Feature/DeliveryTest.php)
 - [2026_11_26_000003_add_vendor_id_to_inventory_movements_table.php](file://database/migrations/2026_11_26_000003_add_vendor_id_to_inventory_movements_table.php)
+- [EditProductionBatch.php](file://app/Filament/Resources/ProductionBatches/Pages/EditProductionBatch.php)
+- [ListProductionBatches.php](file://app/Filament/Resources/ProductionBatches/Pages/ListProductionBatches.php)
+- [BatchRequirementService.php](file://app/Services/BatchRequirementService.php)
+- [ProductionBatch.php](file://app/Models/ProductionBatch.php)
+- [EditInventoryMovement.php](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php)
+- [InventoryMovementBatchEditTest.php](file://tests/Feature/InventoryMovementBatchEditTest.php)
 </cite>
 
 ## Update Summary
@@ -29,6 +35,7 @@
 - **Added vendor tracking for purchase transactions with foreign key relationship and restrictive delete behavior**
 - **Implemented conditional form visibility for incoming purchase types with vendor field**
 - **Added delivery_id foreign key relationship for traceability between inventory movements and their originating deliveries**
+- **Added comprehensive batch editing functionality including bulk editing for production batches, individual record editing page, and enhanced service layer methods for batch management**
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -39,15 +46,16 @@
 6. [Delivery Traceability Integration](#delivery-traceability-integration)
 7. [Vendor Tracking Integration](#vendor-tracking-integration)
 8. [Production Batch Integration](#production-batch-integration)
-9. [Bulk Transfer Operations](#bulk-transfer-operations)
-10. [Enhanced Filtering Capabilities](#enhanced-filtering-capabilities)
-11. [Dependency Analysis](#dependency-analysis)
-12. [Performance Considerations](#performance-considerations)
-13. [Troubleshooting Guide](#troubleshooting-guide)
-14. [Conclusion](#conclusion)
+9. [Batch Editing Functionality](#batch-editing-functionality)
+10. [Bulk Transfer Operations](#bulk-transfer-operations)
+11. [Enhanced Filtering Capabilities](#enhanced-filtering-capabilities)
+12. [Dependency Analysis](#dependency-analysis)
+13. [Performance Considerations](#performance-considerations)
+14. [Troubleshooting Guide](#troubleshooting-guide)
+15. [Conclusion](#conclusion)
 
 ## Introduction
-This document explains how inventory movement processing works in the system. It focuses on the `InventoryMovement` model, which records every stock transaction, and the `StockMovementService`, which validates, creates, and processes movements such as purchases, production output, material consumption, warehouse transfers, adjustments, deletions, and delivery-related transactions. The system now features enhanced production batch integration with automatic material consumption, comprehensive bulk transfer operations, improved filtering capabilities, vendor tracking for purchase transactions, and delivery traceability for complete supply chain visibility.
+This document explains how inventory movement processing works in the system. It focuses on the `InventoryMovement` model, which records every stock transaction, and the `StockMovementService`, which validates, creates, and processes movements such as purchases, production output, material consumption, warehouse transfers, adjustments, deletions, and delivery-related transactions. The system now features enhanced production batch integration with automatic material consumption, comprehensive bulk transfer operations, improved filtering capabilities, vendor tracking for purchase transactions, delivery traceability for complete supply chain visibility, and comprehensive batch editing functionality for efficient production batch management.
 
 ## Project Structure
 The inventory movement domain is implemented across:
@@ -55,7 +63,7 @@ The inventory movement domain is implemented across:
 - A service layer that encapsulates business rules, balance updates, and complex workflows.
 - Database migrations defining the movement schema and foreign key relationships with proper constraints.
 - Filament resources providing user-facing forms, tables, filters, and conditional field visibility.
-- Feature tests validating movement behavior, delivery traceability, vendor tracking, transfers, production consumption, and UI flows.
+- Feature tests validating movement behavior, delivery traceability, vendor tracking, transfers, production consumption, UI flows, and batch editing operations.
 
 ```mermaid
 graph TB
@@ -72,6 +80,8 @@ Movement --> Opname["StockOpname"]
 BulkActions["Bulk Transfer Actions"] --> Service
 ExternalAPI["External API Integration"] --> Service
 DeliveryService["DeliveryService"] --> Movement
+BatchEditing["Batch Editing Interface"] --> Service
+BatchRequirementService["BatchRequirementService"] --> ProductionBatch
 ```
 
 **Diagram sources**
@@ -79,22 +89,24 @@ DeliveryService["DeliveryService"] --> Movement
 - [InventoryBalanceResource.php:43-57](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L43-L57)
 - [StockMovementService.php:16-17](file://app/Services/StockMovementService.php#L16-L17)
 - [DeliveryService.php:15-16](file://app/Services/DeliveryService.php#L15-L16)
+- [BatchRequirementService.php:8-14](file://app/Services/BatchRequirementService.php#L8-L14)
 
 **Section sources**
 - [InventoryMovement.php:1-212](file://app/Models/InventoryMovement.php#L1-L212)
-- [StockMovementService.php:1-402](file://app/Services/StockMovementService.php#L1-L402)
-- [InventoryMovementResource.php:1-602](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L1-L602)
+- [StockMovementService.php:1-453](file://app/Services/StockMovementService.php#L1-L453)
+- [InventoryMovementResource.php:1-679](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L1-L679)
 - [InventoryBalanceResource.php:1-445](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L1-L445)
 
 ## Core Components
 - `InventoryMovement`: Represents a single stock change with type, item, warehouse, quantity, timestamps, references, optional links to production batches, stock opnames, item requests, parent movements, transfer groups, vendors for purchase tracking, and deliveries for outbound traceability.
-- `StockMovementService`: Encapsulates validation, creation, transfer logic, production output handling, batch operations, reversal, and safe deletion.
+- `StockMovementService`: Encapsulates validation, creation, transfer logic, production output handling, batch operations, reversal, safe deletion, and batch editing functionality.
 - `DeliveryService`: Manages delivery lifecycle and creates inventory movements with delivery traceability.
 - `InventoryBalance`: Tracks current stock per item and warehouse; updated atomically by the service.
 - `ProductionBatch`: Provides batch context for production output and material warehouse selection.
 - `ItemRequest`: Links movements to approved or processed item requests.
 - `Delivery`: Represents outbound shipments with associated inventory movements.
 - `Vendor`: Represents suppliers for purchase transactions with active/inactive status management.
+- `BatchRequirementService`: Handles batch requirement calculations and material snapshots.
 
 Key responsibilities:
 - Record incoming and outgoing movements safely with vendor attribution for purchases and delivery linkage for outbound shipments.
@@ -105,20 +117,23 @@ Key responsibilities:
 - Handle bulk operations across multiple items and warehouses.
 - Track purchase transactions with vendor information and restrict inactive vendor selection.
 - Maintain delivery traceability through foreign key relationships for complete outbound shipment tracking.
+- Provide batch editing functionality for efficient production batch management without changing stock quantities.
 
 **Section sources**
 - [InventoryMovement.php:13-100](file://app/Models/InventoryMovement.php#L13-L100)
 - [StockMovementService.php:16-60](file://app/Services/StockMovementService.php#L16-L60)
 - [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
 - [Vendor.php:11-31](file://app/Models/Vendor.php#L11-L31)
+- [BatchRequirementService.php:8-61](file://app/Services/BatchRequirementService.php#L8-L61)
 
 ## Architecture Overview
-The movement lifecycle flows through the Filament resource into the service, which persists an `InventoryMovement` and updates `InventoryBalance`. Purchase transactions include vendor attribution, while delivery shipments create outbound movements linked to the originating delivery. Production output may create additional child movements for material consumption. Transfers create paired out/in movements grouped by UUID. Bulk transfers handle multiple items efficiently. Deletion reverses deltas and removes related movements.
+The movement lifecycle flows through the Filament resource into the service, which persists an `InventoryMovement` and updates `InventoryBalance`. Purchase transactions include vendor attribution, while delivery shipments create outbound movements linked to the originating delivery. Production output may create additional child movements for material consumption. Transfers create paired out/in movements grouped by UUID. Bulk transfers handle multiple items efficiently. Deletion reverses deltas and removes related movements. Batch editing allows updating production batch associations without affecting stock quantities.
 
 ```mermaid
 sequenceDiagram
 participant User as "User"
 participant Resource as "InventoryMovementResource"
+participant EditPage as "EditInventoryMovement"
 participant DeliveryService as "DeliveryService"
 participant BulkAction as "Bulk Transfer Action"
 participant Service as "StockMovementService"
@@ -134,6 +149,9 @@ Service->>Movement : Create movement with vendor (if purchase)
 Service->>Balance : Apply delta (incoming/outgoing)
 Balance-->>Service : Updated balance
 Service-->>Resource : Movement instance
+User->>EditPage : Edit batch association
+EditPage->>Service : updateBatch(movementIds, batchId)
+Service->>Movement : Update production_batch_id only
 User->>DeliveryService : Ship delivery
 DeliveryService->>Service : record(out_delivery with delivery_id)
 Service->>Movement : Create delivery-linked movement
@@ -149,6 +167,7 @@ Service-->>BulkAction : Results summary
 - [InventoryBalanceResource.php:230-419](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L230-L419)
 - [StockMovementService.php:23-60](file://app/Services/StockMovementService.php#L23-L60)
 - [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
+- [EditInventoryMovement.php:63-75](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L63-L75)
 
 ## Detailed Component Analysis
 
@@ -528,7 +547,7 @@ end
 
 ### External API Integration
 The system supports pulling production output from external APIs:
-- Integrates with external barang API to fetch finished goods.
+- Integrates with external barang api to fetch finished goods.
 - Supports batch-based or variant-based selection.
 - Maps external variants to internal items.
 - Creates movements and tracks synced external units.
@@ -543,6 +562,107 @@ Form behaviors:
 **Section sources**
 - [InventoryMovementResource.php:73-270](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L73-L270)
 - [InventoryMovementResource.php:390-581](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L390-L581)
+
+## Batch Editing Functionality
+
+### Individual Record Editing Page
+The system provides a dedicated editing page for individual inventory movements that allows updating production batch associations without changing stock quantities:
+
+- **Dedicated Edit Page**: `EditInventoryMovement` extends Filament's `EditRecord` with specialized batch editing functionality.
+- **Read-Only Transaction Details**: Displays transaction type, date, item, warehouse, quantity, and current batch as read-only entries.
+- **Batch Selection Interface**: Provides searchable dropdown for production batch selection with helper text explaining batch changes don't affect stock.
+- **Validation Rules**: Prevents assignment of cancelled batches while preserving existing cancelled batch associations.
+- **Service Integration**: Uses `StockMovementService::updateBatch()` method for efficient batch association updates.
+
+```mermaid
+sequenceDiagram
+participant User as "User"
+participant EditPage as "EditInventoryMovement"
+participant Service as "StockMovementService"
+participant Movement as "InventoryMovement"
+User->>EditPage : Navigate to edit page
+EditPage->>EditPage : Load transaction details (read-only)
+EditPage->>EditPage : Load available batches (excluding cancelled)
+User->>EditPage : Select new batch or remove batch
+EditPage->>Service : updateBatch([movementId], batchId)
+Service->>Movement : Update production_batch_id only
+Service-->>EditPage : Success response
+EditPage->>EditPage : Show success notification
+```
+
+**Diagram sources**
+- [EditInventoryMovement.php:16-104](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L16-L104)
+- [StockMovementService.php:332-359](file://app/Services/StockMovementService.php#L332-L359)
+
+### Bulk Batch Editing Interface
+The system includes comprehensive bulk editing capabilities for production batches across multiple inventory movements:
+
+- **Bulk Action**: Integrated into inventory movements list toolbar with modal interface.
+- **Toggle-Based Interface**: Toggle switch to either add batch to selected movements or remove batch from selected movements.
+- **Conditional Field Visibility**: Batch selection field appears only when adding batch (not removing).
+- **Validation Integration**: Prevents assignment of cancelled batches and requires batch selection when adding.
+- **Service Layer Method**: Uses `StockMovementService::updateBatch()` for efficient bulk updates.
+
+```mermaid
+flowchart TD
+Start(["Bulk Edit Batch Action"]) --> ShowModal["Show Modal Dialog"]
+ShowModal --> ToggleChoice{"Remove batch?"}
+ToggleChoice --> |Yes| RemoveMode["Enable remove mode"]
+ToggleChoice --> |No| AddMode["Enable batch selection"]
+RemoveMode --> ValidateSelection["Validate selected movements"]
+AddMode --> ValidateBatch["Validate batch selection"]
+ValidateSelection --> ExecuteUpdate["Execute batch removal"]
+ValidateBatch --> ExecuteUpdate
+ExecuteUpdate --> ShowNotification["Show success notification"]
+```
+
+**Diagram sources**
+- [InventoryMovementResource.php:447-493](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L447-L493)
+- [StockMovementService.php:332-359](file://app/Services/StockMovementService.php#L332-L359)
+
+### Batch Requirement Service
+The `BatchRequirementService` handles batch requirement calculations and material snapshots:
+
+- **BOM-Based Calculations**: Recalculates material requirements based on bill of materials (BOM) for each product in the batch.
+- **Component Aggregation**: Aggregates material requirements across all products in a batch.
+- **Snapshot Storage**: Stores calculated requirements as snapshots in `production_batch_materials` table.
+- **Transaction Safety**: Uses database transactions to ensure consistency during recalculation.
+- **Automatic Trigger**: Called automatically when production batches are edited to keep requirements up-to-date.
+
+```mermaid
+sequenceDiagram
+participant EditPage as "EditProductionBatch"
+participant Service as "BatchRequirementService"
+participant Batch as "ProductionBatch"
+participant DB as "Database"
+EditPage->>Service : recalculate(batch)
+Service->>Batch : Load items with components
+Service->>Service : Calculate requirements per component
+Service->>DB : Start transaction
+Service->>DB : Update existing material requirements
+Service->>DB : Create new material requirements
+Service->>DB : Delete obsolete material requirements
+Service->>DB : Commit transaction
+```
+
+**Diagram sources**
+- [EditProductionBatch.php:13-16](file://app/Filament/Resources/ProductionBatches/Pages/EditProductionBatch.php#L13-L16)
+- [BatchRequirementService.php:14-59](file://app/Services/BatchRequirementService.php#L14-L59)
+
+### Production Batch Options and Validation
+The system provides sophisticated batch selection and validation logic:
+
+- **Selectable Options**: `ProductionBatch::selectableOptions()` method provides filtered batch options excluding cancelled batches while preserving current batch associations.
+- **Current Batch Preservation**: When editing existing movements, cancelled batches remain selectable to maintain existing associations.
+- **Validation Helper**: `validateSelectable()` method provides reusable validation for batch selection with appropriate error messages.
+- **Status Label Integration**: Batch options include status labels for better user understanding.
+
+**Section sources**
+- [EditInventoryMovement.php:16-104](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L16-L104)
+- [InventoryMovementResource.php:447-493](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L447-L493)
+- [StockMovementService.php:332-374](file://app/Services/StockMovementService.php#L332-L374)
+- [BatchRequirementService.php:8-61](file://app/Services/BatchRequirementService.php#L8-L61)
+- [ProductionBatch.php:71-115](file://app/Models/ProductionBatch.php#L71-L115)
 
 ## Bulk Transfer Operations
 
@@ -635,13 +755,15 @@ Filter --> Status["Stock Status"]
 - [InventoryBalanceResource.php:82-101](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L82-L101)
 
 ## Dependency Analysis
-The service depends on models and uses transactions to ensure consistency. The resource depends on the service for persistence and validation. Tests validate both programmatic and UI-driven flows. The bulk transfer system integrates with the Filament framework for user interaction. Vendor tracking adds another dependency layer for purchase transaction management. Delivery traceability provides outbound shipment tracking capabilities.
+The service depends on models and uses transactions to ensure consistency. The resource depends on the service for persistence and validation. Tests validate both programmatic and UI-driven flows. The bulk transfer system integrates with the Filament framework for user interaction. Vendor tracking adds another dependency layer for purchase transaction management. Delivery traceability provides outbound shipment tracking capabilities. Batch editing functionality adds dependencies on production batch management and requirement calculation services.
 
 ```mermaid
 graph LR
 Resource["InventoryMovementResource"] --> Service["StockMovementService"]
 BulkResource["InventoryBalanceResource"] --> Service
 DeliveryService["DeliveryService"] --> Service
+EditPage["EditInventoryMovement"] --> Service
+BatchEditing["Batch Editing Interface"] --> Service
 Service --> Movement["InventoryMovement"]
 Service --> Balance["InventoryBalance"]
 Movement --> Item["Item"]
@@ -650,9 +772,11 @@ Movement --> Delivery["Delivery"]
 Movement --> Vendor["Vendor"]
 Movement --> Batch["ProductionBatch"]
 Movement --> Request["ItemRequest"]
-Tests["StockMovementTest / MassStockTransferTest / DeliveryTest"] --> Service
+BatchRequirementService["BatchRequirementService"] --> ProductionBatch
+Tests["StockMovementTest / MassStockTransferTest / DeliveryTest / InventoryMovementBatchEditTest"] --> Service
 Tests --> Resource
 Tests --> BulkResource
+Tests --> EditPage
 ```
 
 **Diagram sources**
@@ -660,12 +784,16 @@ Tests --> BulkResource
 - [InventoryBalanceResource.php:43-57](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L43-L57)
 - [StockMovementService.php:16-17](file://app/Services/StockMovementService.php#L16-L17)
 - [DeliveryService.php:15-16](file://app/Services/DeliveryService.php#L15-L16)
+- [EditInventoryMovement.php:16-104](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L16-L104)
+- [BatchRequirementService.php:8-14](file://app/Services/BatchRequirementService.php#L8-L14)
 
 **Section sources**
 - [StockMovementService.php:16-60](file://app/Services/StockMovementService.php#L16-L60)
 - [InventoryMovementResource.php:45-59](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L45-L59)
 - [InventoryBalanceResource.php:43-57](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L43-L57)
 - [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
+- [EditInventoryMovement.php:16-104](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L16-L104)
+- [BatchRequirementService.php:8-61](file://app/Services/BatchRequirementService.php#L8-L61)
 
 ## Performance Considerations
 - Transactions: All movement creation, transfer, and deletion operations use database transactions to maintain consistency.
@@ -676,6 +804,8 @@ Tests --> BulkResource
 - Query Optimization: Filters use eager loading and indexed relationships for optimal performance.
 - **Vendor Queries**: Active vendor filtering reduces query overhead in forms while maintaining full vendor access in reports.
 - **Delivery Queries**: Null-safe delivery relationships maintain performance for non-delivery movements.
+- **Batch Operations**: Batch editing uses efficient bulk updates without recalculating stock balances.
+- **Requirement Calculations**: Batch requirement calculations are optimized with transaction safety and selective updates.
 
 Recommendations:
 - Keep movement queries scoped by item, warehouse, and date ranges for optimal performance.
@@ -684,6 +814,8 @@ Recommendations:
 - Leverage the bulk transfer system for large-scale warehouse reorganizations.
 - Utilize vendor filtering for supply chain analysis and reporting.
 - Use delivery traceability for outbound shipment auditing and reconciliation.
+- Use batch editing for efficient production batch management without affecting stock calculations.
+- Leverage batch requirement service for automated material planning and BOM management.
 
 ## Troubleshooting Guide
 Common issues and resolutions:
@@ -720,6 +852,15 @@ Common issues and resolutions:
 - **Delivery cancellation issues**:
   - Cause: Attempting to cancel already cancelled delivery.
   - Resolution: Verify delivery status before attempting cancellation.
+- **Batch editing validation errors**:
+  - Cause: Attempting to assign cancelled batch to movement.
+  - Resolution: Select an active batch or remove batch association.
+- **Batch requirement calculation issues**:
+  - Cause: Missing or invalid BOM components.
+  - Resolution: Verify component mappings and ensure all required data is present.
+- **Individual batch edit page errors**:
+  - Cause: Invalid batch selection or missing transaction data.
+  - Resolution: Verify batch exists and is not cancelled, check transaction integrity.
 
 Evidence from tests:
 - Outgoing movement rejection when stock is insufficient.
@@ -732,10 +873,16 @@ Evidence from tests:
 - **Transactions can be filtered by vendor even when inactive**.
 - **Delivery shipments create movements with correct delivery_id linkage**.
 - **Delivery cancellation reverses associated movements**.
+- **Batch editing preserves transaction quantities while updating batch associations**.
+- **Cancelled batches cannot be assigned to new transactions**.
+- **Existing cancelled batch associations are preserved when unchanged**.
+- **Bulk batch editing validates batch selection and provides appropriate error messages**.
+- **Batch requirement service maintains data consistency through transactions**.
 
 **Section sources**
 - [StockMovementService.php:321-344](file://app/Services/StockMovementService.php#L321-L344)
 - [StockMovementService.php:358-387](file://app/Services/StockMovementService.php#L358-L387)
+- [StockMovementService.php:332-374](file://app/Services/StockMovementService.php#L332-L374)
 - [StockMovementTest.php:70-84](file://tests/Feature/StockMovementTest.php#L70-L84)
 - [StockMovementTest.php:750-778](file://tests/Feature/StockMovementTest.php#L750-L778)
 - [MassStockTransferTest.php:64-99](file://tests/Feature/MassStockTransferTest.php#L64-L99)
@@ -743,6 +890,7 @@ Evidence from tests:
 - [StockMovementTest.php:252-277](file://tests/Feature/StockMovementTest.php#L252-L277)
 - [StockMovementTest.php:279-290](file://tests/Feature/StockMovementTest.php#L279-L290)
 - [DeliveryTest.php:78-85](file://tests/Feature/DeliveryTest.php#L78-L85)
+- [InventoryMovementBatchEditTest.php:26-179](file://tests/Feature/InventoryMovementBatchEditTest.php#L26-L179)
 
 ## Conclusion
-The inventory movement system centers on a robust `InventoryMovement` model and a comprehensive `StockMovementService`. Recent enhancements include sophisticated production batch integration with automatic material consumption and external API support, comprehensive bulk transfer operations for efficient multi-item warehouse management, improved filtering capabilities for better data exploration, comprehensive vendor tracking for purchase transactions, and delivery traceability for complete outbound shipment tracking. The delivery traceability feature provides end-to-end visibility from delivery documents to inventory movements with foreign key relationships and null-on-delete behavior that preserves audit trails. The vendor tracking feature provides complete supply chain traceability with foreign key relationships, restrictive delete behavior, and conditional form visibility. The system enforces strict validation, supports complex workflows like production output with automatic material consumption and delivery shipping with automatic movement creation, and ensures data integrity through transactions and locking. The Filament integration offers intuitive forms, tables, and bulk actions, while feature tests confirm correctness across single and batch operations. With clear audit fields, indexed queries, enhanced user interfaces, vendor attribution capabilities, and delivery traceability, the system provides reliable tracking, reporting, and operational capabilities for all stock transactions throughout the complete supply chain.
+The inventory movement system centers on a robust `InventoryMovement` model and a comprehensive `StockMovementService`. Recent enhancements include sophisticated production batch integration with automatic material consumption and external API support, comprehensive bulk transfer operations for efficient multi-item warehouse management, improved filtering capabilities for better data exploration, comprehensive vendor tracking for purchase transactions, delivery traceability for complete outbound shipment tracking, and comprehensive batch editing functionality for efficient production batch management. The batch editing functionality provides both individual record editing pages and bulk editing interfaces that allow updating production batch associations without affecting stock quantities, while the batch requirement service automates material planning and BOM management. The delivery traceability feature provides end-to-end visibility from delivery documents to inventory movements with foreign key relationships and null-on-delete behavior that preserves audit trails. The vendor tracking feature provides complete supply chain traceability with foreign key relationships, restrictive delete behavior, and conditional form visibility. The system enforces strict validation, supports complex workflows like production output with automatic material consumption and delivery shipping with automatic movement creation, and ensures data integrity through transactions and locking. The Filament integration offers intuitive forms, tables, and bulk actions, while feature tests confirm correctness across single and batch operations, including the new batch editing functionality. With clear audit fields, indexed queries, enhanced user interfaces, vendor attribution capabilities, delivery traceability, and comprehensive batch management features, the system provides reliable tracking, reporting, and operational capabilities for all stock transactions throughout the complete supply chain.

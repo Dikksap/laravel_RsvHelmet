@@ -10,7 +10,17 @@
 - [StockOpnameService.php](file://app/Services/StockOpnameService.php)
 - [StockMovementTest.php](file://tests/Feature/StockMovementTest.php)
 - [StockOpnameTest.php](file://tests/Feature/StockOpnameTest.php)
+- [InventoryMovementResource.php](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php)
+- [EditInventoryMovement.php](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php)
 </cite>
+
+## Update Summary
+**Changes Made**   
+- Added documentation for the new `updateBatch` method for managing production batch associations across inventory movements
+- Updated core components section to include batch management capabilities
+- Enhanced detailed component analysis with new batch association workflow
+- Added validation rules and error handling for batch operations
+- Updated dependency analysis to reflect batch relationship management
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -28,6 +38,7 @@ This document explains the `StockMovementService` class, which is responsible fo
 - Recording stock movements
 - Validating available quantities
 - Handling production consumption, stock adjustments, and inter-warehouse transfers
+- Managing production batch associations across inventory movements
 - Transaction management and atomic operations
 - Error handling and rollback behavior
 - Performance considerations for bulk operations and concurrent access
@@ -36,10 +47,10 @@ The service is designed to keep physical stock balances consistent while maintai
 
 ## Project Structure
 The stock movement domain centers around a service layer that coordinates models and database transactions:
-- `StockMovementService` orchestrates movement recording, transfer logic, production output, and deletion with balance reversal.
+- `StockMovementService` orchestrates movement recording, transfer logic, production output, batch association management, and deletion with balance reversal.
 - `InventoryMovement` represents each recorded change and provides type helpers for incoming/outgoing classification.
 - `InventoryBalance` stores the current on-hand quantity per item and warehouse.
-- `ProductionBatch` and `ItemComponent` support automatic material consumption during production output.
+- `ProductionBatch` and `ItemComponent` support automatic material consumption during production output and batch association management.
 - `StockOpnameService` integrates with stock adjustments and uses movement types for reconciliation.
 
 ```mermaid
@@ -63,7 +74,7 @@ SOS --> IB
 ```
 
 **Diagram sources**
-- [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
+- [StockMovementService.php:17-453](file://app/Services/StockMovementService.php#L17-L453)
 - [InventoryMovement.php:28-190](file://app/Models/InventoryMovement.php#L28-L190)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
 - [ProductionBatch.php:22-116](file://app/Models/ProductionBatch.php#L22-L116)
@@ -71,7 +82,7 @@ SOS --> IB
 - [StockOpnameService.php:14-42](file://app/Services/StockOpnameService.php#L14-L42)
 
 **Section sources**
-- [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
+- [StockMovementService.php:17-453](file://app/Services/StockMovementService.php#L17-L453)
 - [InventoryMovement.php:28-190](file://app/Models/InventoryMovement.php#L28-L190)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
 - [ProductionBatch.php:22-116](file://app/Models/ProductionBatch.php#L22-L116)
@@ -79,10 +90,10 @@ SOS --> IB
 - [StockOpnameService.php:14-42](file://app/Services/StockOpnameService.php#L14-L42)
 
 ## Core Components
-- `StockMovementService`: Provides public methods for recording single movements, producing finished goods with automatic material consumption, transferring stock between warehouses, bulk transfers, and deleting movements with balance reversal.
+- `StockMovementService`: Provides public methods for recording single movements, producing finished goods with automatic material consumption, transferring stock between warehouses, bulk transfers, managing production batch associations, and deleting movements with balance reversal.
 - `InventoryMovement`: Defines movement types (purchase in, production in, production out, other out, transfer in/out, adjustment in/out), helper methods for direction checks, signed quantity, and relationships to items, warehouses, batches, opnames, requests, parent movements, and creators.
 - `InventoryBalance`: Stores per-item, per-warehouse on-hand quantities and minimum thresholds; used by the service to enforce non-negative balances.
-- `ProductionBatch` and `ItemComponent`: Provide batch context and component recipes used by production output to calculate required materials.
+- `ProductionBatch` and `ItemComponent`: Provide batch context and component recipes used by production output to calculate required materials and manage batch associations.
 - `StockOpnameService`: Creates stock opname documents and posts adjustments that generate adjustment movements; it complements the movement service rather than replacing it.
 
 Key responsibilities:
@@ -90,9 +101,10 @@ Key responsibilities:
 - Ensure all changes are wrapped in database transactions.
 - Maintain auditability via movement records and optional grouping identifiers.
 - Support reversals when deleting movements or canceling transfers.
+- Manage production batch associations without altering stock quantities or balances.
 
 **Section sources**
-- [StockMovementService.php:23-397](file://app/Services/StockMovementService.php#L23-L397)
+- [StockMovementService.php:24-453](file://app/Services/StockMovementService.php#L24-L453)
 - [InventoryMovement.php:33-190](file://app/Models/InventoryMovement.php#L33-L190)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
 - [ProductionBatch.php:59-116](file://app/Models/ProductionBatch.php#L59-L116)
@@ -105,6 +117,7 @@ The service enforces a strict separation between business rules and persistence:
 - Business rules check availability before mutating state.
 - Database transactions guarantee atomicity across related writes.
 - Balance updates use row-level locking to prevent race conditions.
+- Batch association updates are performed atomically without affecting stock quantities.
 
 ```mermaid
 sequenceDiagram
@@ -124,7 +137,7 @@ SMS-->>Caller : InventoryMovement
 ```
 
 **Diagram sources**
-- [StockMovementService.php:23-59](file://app/Services/StockMovementService.php#L23-L59)
+- [StockMovementService.php:24-63](file://app/Services/StockMovementService.php#L24-L63)
 - [InventoryMovement.php:161-179](file://app/Models/InventoryMovement.php#L161-L179)
 - [InventoryBalance.php:28-35](file://app/Models/InventoryBalance.php#L28-L35)
 
@@ -154,14 +167,14 @@ Common scenarios:
 - Production consumption or other outbound reduces stock.
 
 **Section sources**
-- [StockMovementService.php:23-59](file://app/Services/StockMovementService.php#L23-L59)
+- [StockMovementService.php:24-63](file://app/Services/StockMovementService.php#L24-L63)
 - [StockMovementService.php:358-387](file://app/Services/StockMovementService.php#L358-L387)
 - [StockMovementService.php:389-396](file://app/Services/StockMovementService.php#L389-L396)
 - [InventoryMovement.php:161-179](file://app/Models/InventoryMovement.php#L161-L179)
 
 ### Production Output with Automatic Material Consumption (`recordProductionOutput`)
 Purpose:
-- Record finished goods output and automatically consume required materials from the batch’s material warehouse.
+- Record finished goods output and automatically consume required materials from the batch's material warehouse.
 
 Behavior:
 - Loads the product item with its active components and the production batch.
@@ -169,7 +182,7 @@ Behavior:
 - Calculates required material quantities based on component ratios and output quantity.
 - Pre-validates material availability; throws validation error if any component is short.
 - Records the output movement and then records child consumption movements linked by `parent_movement_id`.
-- Uses the batch’s material warehouse when available; otherwise uses the provided warehouse.
+- Uses the batch's material warehouse when available; otherwise uses the provided warehouse.
 
 Data consistency:
 - Entire operation runs in a transaction.
@@ -199,14 +212,14 @@ Commit --> End(["Return output movement"])
 ```
 
 **Diagram sources**
-- [StockMovementService.php:68-139](file://app/Services/StockMovementService.php#L68-L139)
+- [StockMovementService.php:71-142](file://app/Services/StockMovementService.php#L71-L142)
 - [ProductionBatch.php:59-82](file://app/Models/ProductionBatch.php#L59-L82)
 - [ItemComponent.php:36-44](file://app/Models/ItemComponent.php#L36-L44)
 
 **Section sources**
-- [StockMovementService.php:68-139](file://app/Services/StockMovementService.php#L68-L139)
-- [StockMovementTest.php:203-245](file://tests/Feature/StockMovementTest.php#L203-L245)
-- [StockMovementTest.php:247-290](file://tests/Feature/StockMovementTest.php#L247-L290)
+- [StockMovementService.php:71-142](file://app/Services/StockMovementService.php#L71-L142)
+- [StockMovementTest.php:317-360](file://tests/Feature/StockMovementTest.php#L317-L360)
+- [StockMovementTest.php:385-407](file://tests/Feature/StockMovementTest.php#L385-L407)
 
 ### Inter-Warehouse Transfer (`transfer`)
 Purpose:
@@ -248,11 +261,11 @@ SMS-->>Caller : [outbound, inbound]
 ```
 
 **Diagram sources**
-- [StockMovementService.php:147-201](file://app/Services/StockMovementService.php#L147-L201)
+- [StockMovementService.php:150-204](file://app/Services/StockMovementService.php#L150-L204)
 
 **Section sources**
-- [StockMovementService.php:147-201](file://app/Services/StockMovementService.php#L147-L201)
-- [StockMovementTest.php:82-107](file://tests/Feature/StockMovementTest.php#L82-L107)
+- [StockMovementService.php:150-204](file://app/Services/StockMovementService.php#L150-L204)
+- [StockMovementTest.php:88-113](file://tests/Feature/StockMovementTest.php#L88-L113)
 
 ### Bulk Transfers (`transferMany`)
 Purpose:
@@ -288,10 +301,61 @@ Commit --> End(["Return array of movement pairs"])
 ```
 
 **Diagram sources**
-- [StockMovementService.php:209-290](file://app/Services/StockMovementService.php#L209-L290)
+- [StockMovementService.php:212-293](file://app/Services/StockMovementService.php#L212-L293)
 
 **Section sources**
-- [StockMovementService.php:209-290](file://app/Services/StockMovementService.php#L209-L290)
+- [StockMovementService.php:212-293](file://app/Services/StockMovementService.php#L212-L293)
+
+### Production Batch Association Management (`updateBatch`)
+**Updated** - New method for managing production batch associations across inventory movements
+
+Purpose:
+- Update the production batch association for selected inventory movements without changing quantities or stock balances.
+
+Behavior:
+- Accepts an array of movement IDs and an optional production batch ID.
+- Filters and deduplicates movement IDs to ensure data integrity.
+- Validates the target production batch exists if provided.
+- Prevents assignment of cancelled batches when movements are already associated with different batches.
+- Performs a bulk update of the `production_batch_id` field for all selected movements.
+- Returns the count of affected movements.
+
+Data consistency:
+- Uses direct database update for performance efficiency.
+- No stock balance modifications are performed.
+- Validation ensures referential integrity with production batches.
+
+Validation rules:
+- Movement IDs must be valid and unique.
+- Target production batch must exist if specified.
+- Cancelled batches cannot be assigned to movements already associated with different batches.
+
+Common scenarios:
+- Correcting batch assignments after initial movement creation.
+- Reorganizing movements under different production batches.
+- Bulk reassignment of movements to correct production batches.
+
+```mermaid
+flowchart TD
+Start(["Start updateBatch"]) --> FilterIDs["Filter and deduplicate movement IDs"]
+FilterIDs --> AnyIDs{"Any valid IDs?"}
+AnyIDs --> |No| ReturnZero["Return 0"]
+AnyIDs --> |Yes| ValidateBatch["Validate target batch if provided"]
+ValidateBatch --> CheckCancelled{"Batch cancelled<br/>with mixed associations?"}
+CheckCancelled --> |Yes| ThrowError["Throw ValidationException"]
+CheckCancelled --> |No| BulkUpdate["Bulk update production_batch_id"]
+BulkUpdate --> ReturnCount["Return affected count"]
+```
+
+**Diagram sources**
+- [StockMovementService.php:332-359](file://app/Services/StockMovementService.php#L332-L359)
+- [StockMovementService.php:366-374](file://app/Services/StockMovementService.php#L366-L374)
+
+**Section sources**
+- [StockMovementService.php:332-359](file://app/Services/StockMovementService.php#L332-L359)
+- [StockMovementService.php:366-374](file://app/Services/StockMovementService.php#L366-L374)
+- [InventoryMovementResource.php:472-492](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L472-L492)
+- [EditInventoryMovement.php:66-75](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L66-L75)
 
 ### Deletion and Reversal (`delete`, `reverse`)
 Purpose:
@@ -300,7 +364,7 @@ Purpose:
 Behavior:
 - Finds all movements belonging to the same transfer group if applicable.
 - Finds child movements linked by `parent_movement_id`.
-- Reverses each child movement’s balance effect before deleting it.
+- Reverses each child movement's balance effect before deleting it.
 - Reverses the main movement(s) and deletes them.
 - Enforces a safety check: reversing an incoming movement requires enough on-hand stock to avoid negative balances.
 
@@ -323,11 +387,11 @@ ReverseMain --> End(["Done"])
 ```
 
 **Diagram sources**
-- [StockMovementService.php:296-344](file://app/Services/StockMovementService.php#L296-L344)
+- [StockMovementService.php:299-324](file://app/Services/StockMovementService.php#L299-L324)
 
 **Section sources**
-- [StockMovementService.php:296-344](file://app/Services/StockMovementService.php#L296-L344)
-- [StockMovementTest.php:109-151](file://tests/Feature/StockMovementTest.php#L109-L151)
+- [StockMovementService.php:299-324](file://app/Services/StockMovementService.php#L299-L324)
+- [StockMovementTest.php:115-157](file://tests/Feature/StockMovementTest.php#L115-L157)
 
 ### Stock Adjustment via Stock Opname
 Purpose:
@@ -355,8 +419,8 @@ Common scenario:
 The service depends on several models and utilities:
 - `InventoryMovement` for movement creation and type classification.
 - `InventoryBalance` for reading and updating on-hand quantities.
-- `ProductionBatch` and `ItemComponent` for production output material calculation.
-- Laravel’s `DB::transaction` for atomicity.
+- `ProductionBatch` and `ItemComponent` for production output material calculation and batch association management.
+- Laravel's `DB::transaction` for atomicity.
 - `ValidationException` for structured validation errors.
 
 ```mermaid
@@ -366,10 +430,12 @@ class StockMovementService {
 +recordProductionOutput(attributes)
 +transfer(attributes)
 +transferMany(attributes)
++updateBatch(movementIds, productionBatchId)
 +delete(movement)
 -onHand(itemId, warehouseId)
 -applyDelta(itemId, warehouseId, delta)
 -ensurePositiveQuantity(quantity)
+-hasMovementsOutsideBatch(movementIds, productionBatchId)
 }
 class InventoryMovement {
 +TYPE_IN_PURCHASE
@@ -390,27 +456,28 @@ class InventoryBalance {
 class ProductionBatch {
 +material_warehouse_id
 +output_warehouse_id
++STATUS_CANCELLED
 }
 class ItemComponent {
 +component_item_id
 +quantity
 +is_active
 }
-StockMovementService --> InventoryMovement : "creates"
+StockMovementService --> InventoryMovement : "creates/updates"
 StockMovementService --> InventoryBalance : "updates"
-StockMovementService --> ProductionBatch : "reads"
+StockMovementService --> ProductionBatch : "reads/validates"
 StockMovementService --> ItemComponent : "reads"
 ```
 
 **Diagram sources**
-- [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
+- [StockMovementService.php:17-453](file://app/Services/StockMovementService.php#L17-L453)
 - [InventoryMovement.php:33-190](file://app/Models/InventoryMovement.php#L33-L190)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
 - [ProductionBatch.php:22-116](file://app/Models/ProductionBatch.php#L22-L116)
 - [ItemComponent.php:19-85](file://app/Models/ItemComponent.php#L19-L85)
 
 **Section sources**
-- [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
+- [StockMovementService.php:17-453](file://app/Services/StockMovementService.php#L17-L453)
 - [InventoryMovement.php:33-190](file://app/Models/InventoryMovement.php#L33-L190)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
 - [ProductionBatch.php:22-116](file://app/Models/ProductionBatch.php#L22-L116)
@@ -421,10 +488,12 @@ StockMovementService --> ItemComponent : "reads"
 - Row-level locking: `lockForUpdate()` serializes concurrent balance updates for the same item-warehouse pair, preventing race conditions.
 - Transaction boundaries: All multi-step operations are wrapped in transactions to minimize lock duration and ensure atomicity.
 - Bulk transfers: `transferMany` aggregates quantities and performs a single transaction loop over items, reducing overhead compared to many independent calls.
+- Batch association updates: `updateBatch` uses direct database updates for efficient bulk operations without affecting stock balances.
 - Decimal precision: Quantities are cast to decimal with three decimal places to maintain precision across calculations and storage.
 
 Recommendations:
 - Prefer `transferMany` for moving multiple SKUs to reduce transaction overhead.
+- Use `updateBatch` for bulk batch association changes instead of individual movement updates.
 - Avoid mixing high-frequency reads and writes on the same item-warehouse pair without proper locking.
 - Use background jobs for very large reconciliations or mass adjustments to keep request latency low.
 
@@ -437,6 +506,8 @@ Common errors and their causes:
 - Warehouse validation failure: Occurs when origin and destination are missing or identical in transfers.
 - No items provided: Occurs in bulk transfers when no valid item lines are supplied.
 - Deletion blocked: Occurs when attempting to reverse an incoming movement that has already been consumed beyond available stock.
+- Batch assignment failed: Occurs when trying to assign a cancelled batch to movements already associated with different batches.
+- Invalid batch ID: Occurs when the specified production batch does not exist.
 
 Resolution steps:
 - Verify input quantities and ensure they are positive.
@@ -444,17 +515,21 @@ Resolution steps:
 - Ensure origin and destination warehouses are correctly set and distinct.
 - Confirm at least one valid item line exists for bulk transfers.
 - Review downstream consumption or subsequent movements that may have reduced stock before attempting reversal.
+- Verify the target production batch exists and is not cancelled when assigning batch associations.
+- Check for existing batch associations before attempting to assign different batches.
 
 Operational tips:
 - Use movement references and notes to trace the source of changes.
 - Leverage transfer groups to coordinate deletion of paired movements.
 - Inspect child movements under production outputs to understand material consumption.
+- Use batch association updates for correcting organizational structure without affecting stock data.
 
 **Section sources**
-- [StockMovementService.php:23-59](file://app/Services/StockMovementService.php#L23-L59)
-- [StockMovementService.php:147-201](file://app/Services/StockMovementService.php#L147-L201)
-- [StockMovementService.php:209-290](file://app/Services/StockMovementService.php#L209-L290)
-- [StockMovementService.php:296-344](file://app/Services/StockMovementService.php#L296-L344)
+- [StockMovementService.php:24-63](file://app/Services/StockMovementService.php#L24-L63)
+- [StockMovementService.php:150-204](file://app/Services/StockMovementService.php#L150-L204)
+- [StockMovementService.php:212-293](file://app/Services/StockMovementService.php#L212-L293)
+- [StockMovementService.php:299-324](file://app/Services/StockMovementService.php#L299-L324)
+- [StockMovementService.php:332-359](file://app/Services/StockMovementService.php#L332-L359)
 - [StockMovementService.php:358-396](file://app/Services/StockMovementService.php#L358-L396)
 - [StockMovementTest.php:66-80](file://tests/Feature/StockMovementTest.php#L66-L80)
 - [StockMovementTest.php:345-394](file://tests/Feature/StockMovementTest.php#L345-L394)
@@ -465,6 +540,7 @@ Operational tips:
 - Production output with automatic material consumption
 - Inter-warehouse transfers with paired movements and grouping
 - Bulk transfers for efficiency
+- Production batch association management without affecting stock quantities
 - Safe deletion and reversal with protection against negative balances
 
 Together with `InventoryMovement`, `InventoryBalance`, `ProductionBatch`, `ItemComponent`, and `StockOpnameService`, the system ensures accurate, auditable, and reliable stock management across diverse operational scenarios.

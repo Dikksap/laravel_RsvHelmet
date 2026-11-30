@@ -12,6 +12,7 @@ use App\Filament\Resources\StockOpnames\StockOpnameResource;
 use App\Models\InventoryBalance;
 use App\Models\InventoryMovement;
 use App\Models\Item;
+use App\Models\ProductionBatch;
 use App\Models\StockOpname;
 use App\Models\StockOpnameLine;
 use App\Models\User;
@@ -87,6 +88,117 @@ class StockOpnameTest extends TestCase
         $this->assertSame('Opname akhir bulan', $opname->note);
         $this->assertSame(1, $opname->lines()->count());
         $this->assertSame($item->getKey(), $opname->lines()->sole()->item_id);
+    }
+
+    public function test_stock_opname_can_be_created_with_a_production_batch(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $batch = ProductionBatch::factory()->create();
+        Item::factory()->create(['is_stockable' => false]);
+
+        Livewire::test(CreateStockOpname::class)
+            ->fillForm([
+                'warehouse_id' => $warehouse->getKey(),
+                'production_batch_id' => $batch->getKey(),
+                'note' => 'Opname per batch',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $opname = StockOpname::query()->sole();
+
+        $this->assertSame($batch->getKey(), $opname->production_batch_id);
+        $this->assertSame($batch->batch_code, $opname->productionBatch->batch_code);
+    }
+
+    public function test_posting_records_adjustments_with_the_opname_batch(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $batch = ProductionBatch::factory()->create();
+        $item = Item::factory()->create();
+        InventoryBalance::factory()->create([
+            'warehouse_id' => $warehouse->getKey(),
+            'item_id' => $item->getKey(),
+            'quantity_on_hand' => 2,
+        ]);
+
+        $service = app(StockOpnameService::class);
+        $opname = $service->create($warehouse, ['production_batch_id' => $batch->getKey()]);
+        $opname->lines()->where('item_id', $item->getKey())->update(['counted_quantity' => 5]);
+
+        $service->post($opname);
+
+        $movement = InventoryMovement::query()->where('stock_opname_id', $opname->getKey())->sole();
+
+        $this->assertSame($batch->getKey(), $movement->production_batch_id);
+        $this->assertSame(InventoryMovement::TYPE_ADJUSTMENT_IN, $movement->type);
+    }
+
+    public function test_posting_without_batch_keeps_movements_unbatched(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $item = Item::factory()->create();
+        InventoryBalance::factory()->create([
+            'warehouse_id' => $warehouse->getKey(),
+            'item_id' => $item->getKey(),
+            'quantity_on_hand' => 2,
+        ]);
+
+        $service = app(StockOpnameService::class);
+        $opname = $service->create($warehouse);
+        $opname->lines()->where('item_id', $item->getKey())->update(['counted_quantity' => 6]);
+
+        $service->post($opname);
+
+        $this->assertNull(
+            InventoryMovement::query()->where('stock_opname_id', $opname->getKey())->sole()->production_batch_id,
+        );
+    }
+
+    public function test_draft_opname_batch_can_be_changed_from_the_view_page(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $batch = ProductionBatch::factory()->create();
+        $opname = app(StockOpnameService::class)->create($warehouse);
+
+        Livewire::test(ViewStockOpname::class, ['record' => $opname->getRouteKey()])
+            ->callAction('setBatch', data: ['production_batch_id' => $batch->getKey()])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame($batch->getKey(), $opname->fresh()->production_batch_id);
+    }
+
+    public function test_completed_opname_batch_cannot_be_changed(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $item = Item::factory()->create();
+        $opname = app(StockOpnameService::class)->create($warehouse);
+        $opname->lines()->where('item_id', $item->getKey())->update(['counted_quantity' => 1]);
+
+        $service = app(StockOpnameService::class);
+        $service->post($opname);
+
+        try {
+            $service->updateBatch($opname->fresh(), ProductionBatch::factory()->create()->getKey());
+            $this->fail('Perubahan batch pada opname selesai seharusnya ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('production_batch_id', $exception->errors());
+        }
+    }
+
+    public function test_cancelled_batch_cannot_be_selected(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $batch = ProductionBatch::factory()->create(['status' => ProductionBatch::STATUS_CANCELLED]);
+
+        try {
+            app(StockOpnameService::class)->create($warehouse, ['production_batch_id' => $batch->getKey()]);
+            $this->fail('Batch yang dibatalkan seharusnya tidak bisa dipilih.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('production_batch_id', $exception->errors());
+        }
+
+        $this->assertSame(0, StockOpname::query()->count());
     }
 
     public function test_posting_creates_adjustment_and_updates_stock(): void

@@ -21,6 +21,7 @@ class CreateStockOpname extends CreateRecord
 
         return app(StockOpnameService::class)->create($warehouse, [
             'note' => $data['note'] ?? null,
+            'production_batch_id' => $data['production_batch_id'] ?? null,
         ]);
     }
 

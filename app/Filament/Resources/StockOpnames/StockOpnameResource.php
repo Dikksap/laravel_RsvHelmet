@@ -7,6 +7,7 @@ use App\Filament\Resources\StockOpnames\Pages\ListStockOpnames;
 use App\Filament\Resources\StockOpnames\Pages\ViewStockOpname;
 use App\Filament\Resources\StockOpnames\RelationManagers\LinesRelationManager;
 use App\Filament\Resources\StockOpnames\RelationManagers\MovementsRelationManager;
+use App\Models\ProductionBatch;
 use App\Models\StockOpname;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
@@ -80,6 +81,12 @@ class StockOpnameResource extends Resource
                             ->searchable()
                             ->preload()
                             ->helperText('Semua barang yang bisa distok akan dimuat sebagai baris hitung fisik.'),
+                        Select::make('production_batch_id')
+                            ->label('Batch produksi')
+                            ->options(fn (): array => ProductionBatch::selectableOptions())
+                            ->searchable()
+                            ->placeholder('Tanpa batch')
+                            ->helperText('Transaksi penyesuaian saat posting akan dicatat pada batch ini. Boleh dikosongkan.'),
                         Textarea::make('note')
                             ->label('Catatan')
                             ->rows(3)
@@ -131,6 +138,10 @@ class StockOpnameResource extends Resource
                     ->alignEnd(),
                 TextColumn::make('creator.name')
                     ->label('Dibuat oleh')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('productionBatch.batch_code')
+                    ->label('Batch')
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')

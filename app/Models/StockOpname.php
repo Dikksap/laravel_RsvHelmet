@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'code',
     'warehouse_id',
+    'production_batch_id',
     'status',
     'note',
     'created_by',
@@ -54,6 +55,11 @@ class StockOpname extends Model
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    public function productionBatch(): BelongsTo
+    {
+        return $this->belongsTo(ProductionBatch::class);
     }
 
     public function lines(): HasMany

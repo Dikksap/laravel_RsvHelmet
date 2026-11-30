@@ -4,9 +4,11 @@ namespace App\Filament\Resources\Deliveries\Pages;
 
 use App\Filament\Resources\Deliveries\DeliveryResource;
 use App\Models\Delivery;
+use App\Models\ProductionBatch;
 use App\Services\DeliveryService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
@@ -36,6 +38,9 @@ class ViewDelivery extends ViewRecord
                             ->color(fn (string $state): string => DeliveryResource::statusColor($state)),
                         TextEntry::make('warehouse.name')
                             ->label('Gudang asal'),
+                        TextEntry::make('productionBatch.batch_code')
+                            ->label('Batch produksi')
+                            ->placeholder('—'),
                         TextEntry::make('recipient_name')
                             ->label('Penerima'),
                         TextEntry::make('delivery_date')
@@ -99,6 +104,45 @@ class ViewDelivery extends ViewRecord
                     fn (Delivery $record): string => route('filament.admin.deliveries.pdf', ['delivery' => $record]),
                     shouldOpenInNewTab: true,
                 ),
+            Action::make('setBatch')
+                ->label('Atur batch')
+                ->icon('heroicon-o-rectangle-stack')
+                ->color('gray')
+                ->visible(fn (Delivery $record): bool => $record->isDraft())
+                ->modalHeading('Atur batch produksi')
+                ->modalDescription('Transaksi stok keluar yang dibuat saat pengiriman dikirim akan dicatat pada batch yang dipilih.')
+                ->modalSubmitActionLabel('Simpan')
+                ->fillForm(fn (Delivery $record): array => [
+                    'production_batch_id' => $record->production_batch_id,
+                ])
+                ->schema([
+                    Select::make('production_batch_id')
+                        ->label('Batch produksi')
+                        ->options(fn (Delivery $record): array => ProductionBatch::selectableOptions($record->production_batch_id))
+                        ->searchable()
+                        ->placeholder('Tanpa batch'),
+                ])
+                ->action(function (Delivery $record, array $data): void {
+                    try {
+                        app(DeliveryService::class)->updateBatch($record, $data['production_batch_id'] ?? null);
+                    } catch (ValidationException $exception) {
+                        Notification::make()
+                            ->danger()
+                            ->title('Batch gagal diubah')
+                            ->body(collect($exception->errors())->flatten()->first())
+                            ->persistent()
+                            ->send();
+
+                        throw new Halt;
+                    }
+
+                    $record->refresh();
+
+                    Notification::make()
+                        ->success()
+                        ->title('Batch produksi diperbarui')
+                        ->send();
+                }),
             Action::make('ship')
                 ->label('Kirim barang')
                 ->icon('heroicon-o-paper-airplane')

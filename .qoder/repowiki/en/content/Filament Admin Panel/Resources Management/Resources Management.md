@@ -5,6 +5,9 @@
 - [ItemResource.php](file://app/Filament/Resources/Items/ItemResource.php)
 - [ProductionBatchResource.php](file://app/Filament/Resources/ProductionBatches/ProductionBatchResource.php)
 - [StockOpnameResource.php](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php)
+- [InventoryMovementResource.php](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php)
+- [EditInventoryMovement.php](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php)
+- [ListInventoryMovements.php](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php)
 - [ListItems.php](file://app/Filament/Resources/Items/Pages/ListItems.php)
 - [ItemComponentsRelationManager.php](file://app/Filament/Resources/Items/RelationManagers/ItemComponentsRelationManager.php)
 - [InventoryBalancesRelationManager.php](file://app/Filament/Resources/Items/RelationManagers/InventoryBalancesRelationManager.php)
@@ -14,6 +17,13 @@
 - [BatchRealizationDetail.php](file://app/Filament/Pages/BatchRealizationDetail.php)
 - [BomBuilder.php](file://app/Filament/Pages/BomBuilder.php)
 </cite>
+
+## Update Summary
+**Changes Made**   
+- Added documentation for the new EditInventoryMovement page with batch-specific editing capabilities
+- Enhanced InventoryMovementResource documentation to include bulk editing functionality for production batches
+- Updated resource structure section to include Inventory Movements as a core business entity
+- Added new section covering inventory movement workflows and batch management
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -28,7 +38,7 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document explains how business entities are managed through Filament resources in the project. It covers the resource structure pattern, form definitions, table configurations, filters, relationship managers, and custom pages used for specialized workflows such as Bill of Materials composition, production batch realization, and stock counting. It also provides practical guidelines for creating new resources, customizing existing ones, and implementing advanced features like bulk actions, exports, imports, and complex relationship management.
+This document explains how business entities are managed through Filament resources in the project. It covers the resource structure pattern, form definitions, table configurations, filters, relationship managers, and custom pages used for specialized workflows such as Bill of Materials composition, production batch realization, stock counting, and inventory movement tracking. It also provides practical guidelines for creating new resources, customizing existing ones, and implementing advanced features like bulk actions, exports, imports, and complex relationship management.
 
 ## Project Structure
 The Filament administration layer is organized under `app/Filament`. Each business entity typically has:
@@ -44,14 +54,17 @@ subgraph "Filament Admin"
 Items["Items Resource"]
 ProductionBatches["Production Batches Resource"]
 StockOpnames["Stock Opname Resource"]
+InventoryMovements["Inventory Movements Resource"]
 BomBuilder["BOM Builder Page"]
 BatchRealization["Batch Realization Page"]
 BatchRealizationDetail["Batch Realization Detail Page"]
+EditInventoryMovement["Edit Inventory Movement Page"]
 end
 Items --> ItemComponents["ItemComponentsRelationManager"]
 Items --> InventoryBalances["InventoryBalancesRelationManager"]
 ProductionBatches --> Materials["MaterialsRelationManager"]
 StockOpnames --> Lines["LinesRelationManager"]
+InventoryMovements --> EditInventoryMovement
 Items --> BomBuilder
 BatchRealization --> BatchRealizationDetail
 ```
@@ -60,6 +73,8 @@ BatchRealization --> BatchRealizationDetail
 - [ItemResource.php:37-299](file://app/Filament/Resources/Items/ItemResource.php#L37-L299)
 - [ProductionBatchResource.php:33-197](file://app/Filament/Resources/ProductionBatches/ProductionBatchResource.php#L33-L197)
 - [StockOpnameResource.php:27-206](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L27-L206)
+- [InventoryMovementResource.php:52-679](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L52-L679)
+- [EditInventoryMovement.php:16-104](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L16-L104)
 - [ItemComponentsRelationManager.php:23-125](file://app/Filament/Resources/Items/RelationManagers/ItemComponentsRelationManager.php#L23-L125)
 - [InventoryBalancesRelationManager.php:9-51](file://app/Filament/Resources/Items/RelationManagers/InventoryBalancesRelationManager.php#L9-L51)
 - [MaterialsRelationManager.php:15-103](file://app/Filament/Resources/ProductionBatches/RelationManagers/MaterialsRelationManager.php#L15-L103)
@@ -72,12 +87,14 @@ BatchRealization --> BatchRealizationDetail
 - [ItemResource.php:37-299](file://app/Filament/Resources/Items/ItemResource.php#L37-L299)
 - [ProductionBatchResource.php:33-197](file://app/Filament/Resources/ProductionBatches/ProductionBatchResource.php#L33-L197)
 - [StockOpnameResource.php:27-206](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L27-L206)
+- [InventoryMovementResource.php:52-679](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L52-L679)
 
 ## Core Components
 The core resources define the primary CRUD interfaces for business entities:
 - Items: master data for products, semi-finished goods, and raw materials.
 - Production Batches: manufacturing orders with planned outputs and material requirements.
 - Stock Opname: physical inventory counting documents with draft-to-posted lifecycle.
+- Inventory Movements: stock transaction records with batch tracking and external production integration.
 
 Key responsibilities per resource:
 - Navigation metadata (group, label, icon, sort).
@@ -90,9 +107,10 @@ Key responsibilities per resource:
 - [ItemResource.php:37-299](file://app/Filament/Resources/Items/ItemResource.php#L37-L299)
 - [ProductionBatchResource.php:33-197](file://app/Filament/Resources/ProductionBatches/ProductionBatchResource.php#L33-L197)
 - [StockOpnameResource.php:27-206](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L27-L206)
+- [InventoryMovementResource.php:52-679](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L52-L679)
 
 ## Architecture Overview
-The system uses Filament’s Resource abstraction to encapsulate UI logic for each entity. Relationships between entities are exposed via RelationManagers, while specialized workflows are implemented as custom Pages. Data import/export is handled by dedicated Importer/Exporter classes attached to list pages or relation managers.
+The system uses Filament's Resource abstraction to encapsulate UI logic for each entity. Relationships between entities are exposed via RelationManagers, while specialized workflows are implemented as custom Pages. Data import/export is handled by dedicated Importer/Exporter classes attached to list pages or relation managers.
 
 ```mermaid
 classDiagram
@@ -113,6 +131,17 @@ class StockOpnameResource {
 +table(table) Table
 +getRelations() array
 +getPages() array
+}
+class InventoryMovementResource {
++form(schema) Schema
++table(table) Table
++bulkEditBatchAction() BulkAction
++batchOptions() array
++getPages() array
+}
+class EditInventoryMovement {
++form(schema) Schema
++handleRecordUpdate() Model
 }
 class ItemComponentsRelationManager {
 +form(schema) Schema
@@ -143,6 +172,7 @@ ItemResource --> ItemComponentsRelationManager : "uses"
 ItemResource --> InventoryBalancesRelationManager : "uses"
 ProductionBatchResource --> MaterialsRelationManager : "uses"
 StockOpnameResource --> LinesRelationManager : "uses"
+InventoryMovementResource --> EditInventoryMovement : "uses"
 ItemResource --> BomBuilder : "links to"
 BatchRealization --> BatchRealizationDetail : "navigates to"
 ```
@@ -151,6 +181,8 @@ BatchRealization --> BatchRealizationDetail : "navigates to"
 - [ItemResource.php:37-299](file://app/Filament/Resources/Items/ItemResource.php#L37-L299)
 - [ProductionBatchResource.php:33-197](file://app/Filament/Resources/ProductionBatches/ProductionBatchResource.php#L33-L197)
 - [StockOpnameResource.php:27-206](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L27-L206)
+- [InventoryMovementResource.php:52-679](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L52-L679)
+- [EditInventoryMovement.php:16-104](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L16-L104)
 - [ItemComponentsRelationManager.php:23-125](file://app/Filament/Resources/Items/RelationManagers/ItemComponentsRelationManager.php#L23-L125)
 - [InventoryBalancesRelationManager.php:9-51](file://app/Filament/Resources/Items/RelationManagers/InventoryBalancesRelationManager.php#L9-L51)
 - [MaterialsRelationManager.php:15-103](file://app/Filament/Resources/ProductionBatches/RelationManagers/MaterialsRelationManager.php#L15-L103)
@@ -174,7 +206,7 @@ Form definition highlights:
 Table configuration highlights:
 - Columns for code, name, type, category, brand, division, base unit, base price, variant flag, active flag, and parent item.
 - Filters for type, category, brand, division, variant flag, and active flag.
-- Record actions include a custom “composition” action linking to the BOM builder when applicable.
+- Record actions include a custom "composition" action linking to the BOM builder when applicable.
 - Toolbar actions include bulk export and bulk delete.
 - Infinite scrolling enabled with a default sort on item name.
 
@@ -297,6 +329,99 @@ Adjustments --> End(["Done"])
 - [StockOpnameResource.php:90-178](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L90-L178)
 - [LinesRelationManager.php:33-229](file://app/Filament/Resources/StockOpnames/RelationManagers/LinesRelationManager.php#L33-L229)
 
+### Inventory Movements Resource
+The Inventory Movements resource manages stock transactions with advanced batch tracking and external production integration capabilities.
+
+**Updated** Added comprehensive bulk editing capabilities for production batches and enhanced form functionality for external production data synchronization.
+
+Form definition highlights:
+- Transaction detail section with type selection, occurrence date, warehouse selection, and vendor association.
+- External production mode with API integration for syncing production results from external systems.
+- Production batch association with automatic material consumption preview.
+- Component consumption preview showing required materials and stock availability.
+- Reference and note fields for documentation.
+
+Table configuration highlights:
+- Columns for occurrence time, transaction type with color-coded badges, item details, warehouse, quantities (in/out), vendor, production batch, reference, and notes.
+- Filters for transaction type, warehouse, item, vendor, and production batch.
+- Record actions include edit and delete with stock balance restoration.
+- **New**: Bulk editing toolbar action for mass production batch assignment/removal.
+- Infinite scrolling enabled with default sort by occurrence time descending.
+
+Bulk editing capabilities:
+- **New**: `bulkEditBatchAction()` method provides mass production batch management across multiple transactions.
+- Supports both adding new batches and removing existing batch associations.
+- Validation prevents assignment of cancelled batches.
+- Integration with StockMovementService for safe batch updates.
+
+External production integration:
+- Dynamic form fields based on transaction type and external mode toggle.
+- External batch code input for bulk production result synchronization.
+- External variant selection with automatic quantity calculation.
+- Real-time preview of available units from external API.
+- Component consumption preview for production batches.
+
+```mermaid
+flowchart TD
+Start(["Open Inventory Movement"]) --> TypeSelect["Select Transaction Type"]
+TypeSelect --> ExternalMode{"External Production?"}
+ExternalMode --> |Yes| ExternalFields["Show External Production Fields"]
+ExternalMode --> |No| StandardFields["Show Standard Fields"]
+ExternalFields --> BatchCode["Input External Batch Code"]
+BatchCode --> Preview["Preview Available Units"]
+Preview --> Quantities["Configure Quantities per Variant"]
+StandardFields --> ItemSelect["Select Item & Quantity"]
+ItemSelect --> BatchAssoc["Associate Production Batch"]
+BatchAssoc --> Consumption["Preview Material Consumption"]
+Quantities --> Save["Save Transaction"]
+Consumption --> Save
+Save --> Table["Update Transaction Table"]
+```
+
+**Diagram sources**
+- [InventoryMovementResource.php:68-305](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L68-L305)
+- [InventoryMovementResource.php:307-431](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L307-L431)
+- [InventoryMovementResource.php:447-493](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L447-L493)
+
+**Section sources**
+- [InventoryMovementResource.php:68-305](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L68-L305)
+- [InventoryMovementResource.php:307-431](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L307-L431)
+- [InventoryMovementResource.php:447-493](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L447-L493)
+
+### Edit Inventory Movement Page
+A specialized edit page focused specifically on production batch management for inventory transactions.
+
+**New** Dedicated page for batch editing without modifying other transaction details.
+
+Key behaviors:
+- Read-only display of core transaction details (type, date, item, warehouse, quantity).
+- Editable production batch association with validation against cancelled batches.
+- Integration with StockMovementService for safe batch updates.
+- Redirects back to inventory movements list after successful save.
+- Error handling with proper form error key prefixing.
+
+```mermaid
+sequenceDiagram
+participant User as "User"
+participant Page as "EditInventoryMovement"
+participant Service as "StockMovementService"
+User->>Page : Open Edit Page
+Page-->>User : Display read-only transaction details
+User->>Page : Select new production batch
+Page->>Service : Update batch association
+Service-->>Page : Confirm update success
+Page-->>User : Show success notification
+User->>Page : Navigate back to list
+```
+
+**Diagram sources**
+- [EditInventoryMovement.php:22-61](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L22-L61)
+- [EditInventoryMovement.php:63-85](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L63-L85)
+
+**Section sources**
+- [EditInventoryMovement.php:22-61](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L22-L61)
+- [EditInventoryMovement.php:63-85](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L63-L85)
+
 ### Relationship Managers
 
 #### ItemComponentsRelationManager
@@ -335,7 +460,7 @@ Displays per-warehouse inventory balances for an item. Key behaviors:
 Shows material requirements for a production batch. Key behaviors:
 - Loads item components to indicate if a material is semi-finished.
 - Displays required vs actual quantities, variance, shortage, and status badges.
-- Includes a “recalculate” action invoking a service to update requirements.
+- Includes a "recalculate" action invoking a service to update requirements.
 
 **Section sources**
 - [MaterialsRelationManager.php:21-103](file://app/Filament/Resources/ProductionBatches/RelationManagers/MaterialsRelationManager.php#L21-L103)
@@ -460,6 +585,7 @@ The resources depend on models and services to compute derived data and enforce 
 - MaterialsRelationManager depends on BatchRequirementService for recalculating material needs.
 - StockOpnameResource depends on StockOpname model methods for status options and draft checks.
 - LinesRelationManager depends on InventoryBalance and Item models to populate system quantities and filter eligible items.
+- **New**: InventoryMovementResource depends on StockMovementService for batch operations and external production data synchronization.
 
 ```mermaid
 graph TB
@@ -469,6 +595,9 @@ MaterialsRelationManager --> BatchRequirementService["BatchRequirementService"]
 StockOpnameResource --> StockOpnameModel["StockOpname Model"]
 LinesRelationManager --> InventoryBalanceModel["InventoryBalance Model"]
 LinesRelationManager --> ItemModel
+InventoryMovementResource --> StockMovementService["StockMovementService"]
+InventoryMovementResource --> ExternalBarangSyncService["ExternalBarangSyncService"]
+EditInventoryMovement --> StockMovementService
 ```
 
 **Diagram sources**
@@ -477,6 +606,8 @@ LinesRelationManager --> ItemModel
 - [MaterialsRelationManager.php:85-101](file://app/Filament/Resources/ProductionBatches/RelationManagers/MaterialsRelationManager.php#L85-L101)
 - [StockOpnameResource.php:27-206](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L27-L206)
 - [LinesRelationManager.php:149-193](file://app/Filament/Resources/StockOpnames/RelationManagers/LinesRelationManager.php#L149-L193)
+- [InventoryMovementResource.php:447-493](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L447-L493)
+- [EditInventoryMovement.php:63-75](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L63-L75)
 
 **Section sources**
 - [ItemResource.php:37-299](file://app/Filament/Resources/Items/ItemResource.php#L37-L299)
@@ -484,13 +615,16 @@ LinesRelationManager --> ItemModel
 - [MaterialsRelationManager.php:85-101](file://app/Filament/Resources/ProductionBatches/RelationManagers/MaterialsRelationManager.php#L85-L101)
 - [StockOpnameResource.php:27-206](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L27-L206)
 - [LinesRelationManager.php:149-193](file://app/Filament/Resources/StockOpnames/RelationManagers/LinesRelationManager.php#L149-L193)
+- [InventoryMovementResource.php:447-493](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L447-L493)
+- [EditInventoryMovement.php:63-75](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L63-L75)
 
 ## Performance Considerations
-- Use infinite scrolling for large lists to improve responsiveness (Items, Production Batches, Stock Opname).
+- Use infinite scrolling for large lists to improve responsiveness (Items, Production Batches, Stock Opname, Inventory Movements).
 - Prefer eager loading where possible to reduce N+1 queries (e.g., withSum, withCount, with relationships).
 - Leverage filters and search to limit dataset size before rendering.
 - Avoid heavy computations in table state callbacks; precompute values in modifyQueryUsing or service layers.
 - Cache expensive lookups in page components when appropriate (e.g., BomBuilder caches).
+- **New**: External production data queries should be optimized with proper indexing on external batch codes and status fields.
 
 [No sources needed since this section provides general guidance]
 
@@ -500,14 +634,17 @@ Common issues and resolutions:
 - Duplicate components: Uniqueness constraints prevent duplicate component rows per parent item. Remove duplicates or adjust the component selection.
 - Draft-only operations: Many destructive actions (delete, fill system, clear counts) are only visible for draft records. Ensure the document is in draft state before attempting these actions.
 - Status changes: Some statuses are controlled via workflow actions rather than direct form edits. Use the provided buttons to transition states.
+- **New**: Cancelled batches cannot be assigned to transactions. Only active or completed batches can be associated with inventory movements.
+- **New**: External production data requires proper mapping between external variants and internal items. Ensure all external variants are mapped before attempting bulk synchronization.
 
 **Section sources**
 - [ItemComponentsRelationManager.php:63-77](file://app/Filament/Resources/Items/RelationManagers/ItemComponentsRelationManager.php#L63-L77)
 - [LinesRelationManager.php:100-145](file://app/Filament/Resources/StockOpnames/RelationManagers/LinesRelationManager.php#L100-L145)
 - [ProductionBatchResource.php:83-90](file://app/Filament/Resources/ProductionBatches/ProductionBatchResource.php#L83-L90)
+- [EditInventoryMovement.php:76-90](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L76-L90)
 
 ## Conclusion
-The Filament resources in this project provide robust CRUD interfaces for key business entities, with well-structured forms, tables, filters, and relationship managers. Custom pages extend functionality for specialized workflows such as BOM composition and production realization reporting. Following the patterns demonstrated here will help you create consistent, maintainable, and user-friendly admin interfaces.
+The Filament resources in this project provide robust CRUD interfaces for key business entities, with well-structured forms, tables, filters, and relationship managers. Custom pages extend functionality for specialized workflows such as BOM composition, production realization reporting, and inventory movement batch management. The new EditInventoryMovement page and bulk editing capabilities demonstrate advanced patterns for focused data manipulation while maintaining data integrity. Following the patterns demonstrated here will help you create consistent, maintainable, and user-friendly admin interfaces.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
@@ -520,11 +657,14 @@ The Filament resources in this project provide robust CRUD interfaces for key bu
 - Register relationship managers for child entities.
 - Add custom pages for list/create/edit/view or specialized workflows.
 - Attach import/export actions to list pages or relation managers.
+- **New**: Consider specialized edit pages for focused operations that don't require full form complexity.
 
 **Section sources**
 - [ItemResource.php:37-299](file://app/Filament/Resources/Items/ItemResource.php#L37-L299)
 - [ProductionBatchResource.php:33-197](file://app/Filament/Resources/ProductionBatches/ProductionBatchResource.php#L33-L197)
 - [StockOpnameResource.php:27-206](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L27-L206)
+- [InventoryMovementResource.php:52-679](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L52-L679)
+- [EditInventoryMovement.php:16-104](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L16-L104)
 - [ListItems.php:13-29](file://app/Filament/Resources/Items/Pages/ListItems.php#L13-L29)
 
 ### Guidelines for Customizing Existing Resources
@@ -533,6 +673,7 @@ The Filament resources in this project provide robust CRUD interfaces for key bu
 - Add record actions for domain-specific workflows (e.g., linking to custom pages).
 - Integrate bulk actions for export/import/delete operations.
 - Use relationship managers to expose child records and their operations.
+- **New**: Implement focused edit pages for specific data operations that require validation and service integration.
 
 **Section sources**
 - [ItemResource.php:55-195](file://app/Filament/Resources/Items/ItemResource.php#L55-L195)
@@ -541,13 +682,16 @@ The Filament resources in this project provide robust CRUD interfaces for key bu
 - [ProductionBatchResource.php:115-175](file://app/Filament/Resources/ProductionBatches/ProductionBatchResource.php#L115-L175)
 - [StockOpnameResource.php:64-88](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L64-L88)
 - [StockOpnameResource.php:90-178](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L90-L178)
+- [InventoryMovementResource.php:447-493](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L447-L493)
 
 ### Advanced Features: Bulk Actions, Exports, Imports
 - Bulk actions: Group multiple actions (export, delete) in toolbar actions.
 - Exports: Attach exporter classes to list pages or relation managers; configure formats and query modifications.
 - Imports: Attach importer classes to list pages or relation managers; pass contextual options (e.g., owner IDs).
+- **New**: Focused bulk operations like batch assignment can be implemented through dedicated bulk action methods with proper validation and service integration.
 
 **Section sources**
 - [ItemResource.php:270-276](file://app/Filament/Resources/Items/ItemResource.php#L270-L276)
 - [ListItems.php:17-27](file://app/Filament/Resources/Items/Pages/ListItems.php#L17-L27)
 - [LinesRelationManager.php:194-212](file://app/Filament/Resources/StockOpnames/RelationManagers/LinesRelationManager.php#L194-L212)
+- [InventoryMovementResource.php:447-493](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L447-L493)

@@ -1,0 +1,1 @@
+Run `composer setup` to install deps, copy `.env.example`, generate key, migrate, then `npm run build`; development server via `composer dev` which runs `artisan dev`; tests via `composer test` which clears config before `artisan test`. Production deploys through `deploy.sh` using the Nginx/Supervisor stack in `docker/production/`.

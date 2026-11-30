@@ -8,6 +8,7 @@ use App\Filament\Resources\Deliveries\Pages\ViewDelivery;
 use App\Filament\Resources\Deliveries\RelationManagers\LinesRelationManager;
 use App\Filament\Resources\Deliveries\RelationManagers\MovementsRelationManager;
 use App\Models\Delivery;
+use App\Models\ProductionBatch;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -82,6 +83,12 @@ class DeliveryResource extends Resource
                             ->searchable()
                             ->preload()
                             ->helperText('Barang yang dikirim akan mengurangi stok gudang ini.'),
+                        Select::make('production_batch_id')
+                            ->label('Batch produksi')
+                            ->options(fn (): array => ProductionBatch::selectableOptions())
+                            ->searchable()
+                            ->placeholder('Tanpa batch')
+                            ->helperText('Transaksi stok keluar saat pengiriman dikirim akan dicatat pada batch ini. Boleh dikosongkan.'),
                         TextInput::make('recipient_name')
                             ->label('Penerima')
                             ->required()
@@ -138,6 +145,10 @@ class DeliveryResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('creator.name')
                     ->label('Dibuat oleh')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('productionBatch.batch_code')
+                    ->label('Batch')
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')

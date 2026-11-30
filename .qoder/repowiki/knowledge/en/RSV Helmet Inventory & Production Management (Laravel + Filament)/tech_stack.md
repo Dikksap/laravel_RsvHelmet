@@ -1,0 +1,1 @@
+PHP 8.3 + Laravel 13.17, Filament v5 admin framework, Livewire for the public item-request form, barryvdh/laravel-dompdf for delivery/item-request PDFs, filament-infinite-scroll and filament-infinite-select packages, Vite for asset building, PHPUnit 12 for tests.

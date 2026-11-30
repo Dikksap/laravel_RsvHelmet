@@ -1,0 +1,5 @@
+- Each Filament resource follows a fixed directory layout: `<EntityResource>.php` alongside a `Pages/` subfolder with `Create|Edit|List|View<Entity>.php` files and an optional `RelationManagers/` folder for child relations.
+- Domain operations are delegated to dedicated service classes under `app/Services/` (e.g. `*Service.php`) rather than being implemented inline in controllers or Filament pages.
+- Database schema changes are expressed as timestamp-prefixed migrations in `database/migrations/` with corresponding Eloquent models in `app/Models/` and matching factory classes in `database/factories/`.
+- Public-facing documents (delivery notes, item requests) are rendered from Blade templates under `resources/views/pdf/` and served through thin controller methods returning `PDF::loadView(...)` responses.
+- Filament navigation is grouped by business area (`Gudang`, `Permintaan Barang`, `Pengiriman`, `Produksi`, `Integrasi Eksternal`, `Data Master`) defined centrally in `AdminPanelProvider`.

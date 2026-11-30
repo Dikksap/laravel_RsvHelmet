@@ -38,6 +38,9 @@ class MovementsRelationManager extends RelationManager
                 TextColumn::make('quantity')
                     ->label('Jumlah')
                     ->numeric(maxDecimalPlaces: 3),
+                TextColumn::make('productionBatch.batch_code')
+                    ->label('Batch')
+                    ->placeholder('—'),
                 TextColumn::make('warehouse.name')
                     ->label('Gudang')
                     ->toggleable(),

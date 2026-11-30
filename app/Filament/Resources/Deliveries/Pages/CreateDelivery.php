@@ -18,6 +18,7 @@ class CreateDelivery extends CreateRecord
     {
         return app(DeliveryService::class)->create([
             'warehouse_id' => $data['warehouse_id'],
+            'production_batch_id' => $data['production_batch_id'] ?? null,
             'recipient_name' => $data['recipient_name'],
             'delivery_date' => $data['delivery_date'] ?? null,
             'note' => $data['note'] ?? null,

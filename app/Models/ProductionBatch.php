@@ -4,10 +4,12 @@ namespace App\Models;
 
 use Database\Factories\ProductionBatchFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 #[Fillable([
     'batch_code',
@@ -59,6 +61,57 @@ class ProductionBatch extends Model
     public function items(): HasMany
     {
         return $this->hasMany(ProductionBatchItem::class);
+    }
+
+    /**
+     * Pilihan batch untuk form transaksi, tanpa batch yang sudah dibatalkan.
+     *
+     * @return array<int, string>
+     */
+    public static function selectableOptions(?string $currentBatchId = null): array
+    {
+        return self::query()
+            ->where(function (Builder $query) use ($currentBatchId): void {
+                $query->where('status', '!=', self::STATUS_CANCELLED);
+
+                if (filled($currentBatchId)) {
+                    $query->orWhereKey($currentBatchId);
+                }
+            })
+            ->orderByDesc('created_at')
+            ->get()
+            ->mapWithKeys(fn (ProductionBatch $batch): array => [
+                $batch->getKey() => "{$batch->batch_code} ({$batch->status_label})",
+            ])
+            ->all();
+    }
+
+    /**
+     * Pastikan batch yang dipilih ada dan belum dibatalkan.
+     *
+     * @throws ValidationException
+     */
+    public static function validateSelectable(?string $productionBatchId, string $attribute = 'production_batch_id'): ?string
+    {
+        if (blank($productionBatchId)) {
+            return null;
+        }
+
+        $batch = self::query()->find($productionBatchId);
+
+        if (! $batch) {
+            throw ValidationException::withMessages([
+                $attribute => 'Batch produksi tidak ditemukan.',
+            ]);
+        }
+
+        if ($batch->status === self::STATUS_CANCELLED) {
+            throw ValidationException::withMessages([
+                $attribute => 'Batch produksi sudah dibatalkan sehingga tidak bisa dipilih.',
+            ]);
+        }
+
+        return (string) $batch->getKey();
     }
 
     public function materials(): HasMany

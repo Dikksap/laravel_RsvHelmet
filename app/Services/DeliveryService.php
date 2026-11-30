@@ -7,6 +7,7 @@ use App\Models\DeliveryLine;
 use App\Models\InventoryBalance;
 use App\Models\InventoryMovement;
 use App\Models\Item;
+use App\Models\ProductionBatch;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Number;
@@ -23,6 +24,7 @@ class DeliveryService
     {
         return DB::transaction(fn (): Delivery => Delivery::create([
             'warehouse_id' => $attributes['warehouse_id'],
+            'production_batch_id' => ProductionBatch::validateSelectable($attributes['production_batch_id'] ?? null),
             'recipient_name' => $attributes['recipient_name'],
             'delivery_date' => $attributes['delivery_date'] ?? now()->toDateString(),
             'status' => Delivery::STATUS_DRAFT,
@@ -100,6 +102,7 @@ class DeliveryService
                     'item_id' => $line->item_id,
                     'warehouse_id' => $locked->warehouse_id,
                     'quantity' => (float) $line->quantity,
+                    'production_batch_id' => $locked->production_batch_id,
                     'delivery_id' => $locked->getKey(),
                     'occurred_at' => $occurredAt,
                     'reference' => $locked->code,
@@ -112,6 +115,29 @@ class DeliveryService
                 'status' => Delivery::STATUS_SHIPPED,
                 'shipped_at' => $occurredAt,
                 'shipped_by' => auth()->id(),
+            ]);
+
+            return $locked->refresh();
+        });
+    }
+
+    /**
+     * Ubah batch produksi pada pengiriman yang masih draft.
+     */
+    public function updateBatch(Delivery $delivery, ?string $productionBatchId): Delivery
+    {
+        return DB::transaction(function () use ($delivery, $productionBatchId): Delivery {
+            /** @var Delivery $locked */
+            $locked = Delivery::query()->lockForUpdate()->findOrFail($delivery->getKey());
+
+            if (! $locked->isDraft()) {
+                throw ValidationException::withMessages([
+                    'production_batch_id' => 'Batch hanya bisa diubah selama pengiriman masih draft.',
+                ]);
+            }
+
+            $locked->update([
+                'production_batch_id' => ProductionBatch::validateSelectable($productionBatchId),
             ]);
 
             return $locked->refresh();
