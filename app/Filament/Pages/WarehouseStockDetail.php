@@ -2,12 +2,15 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Exports\WarehouseStockExporter;
 use App\Filament\Resources\InventoryBalances\InventoryBalanceResource;
 use App\Models\Division;
 use App\Models\InventoryBalance;
 use App\Models\Warehouse;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
+use Filament\Actions\ExportAction;
+use Filament\Actions\Exports\Enums\ExportFormat;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Tables\Columns\TextColumn;
@@ -99,6 +102,16 @@ class WarehouseStockDetail extends Page implements HasTable
                     ->where('warehouse_id', $this->warehouse->getKey())
                     ->with(['item.category', 'item.division'])
             )
+            ->headerActions([
+                ExportAction::make()
+                    ->label('Ekspor Excel')
+                    ->icon('heroicon-o-arrow-down-tray')
+                    ->color('gray')
+                    ->exporter(WarehouseStockExporter::class)
+                    ->formats([ExportFormat::Xlsx])
+                    ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                        ->where('warehouse_id', $this->warehouse->getKey())),
+            ])
             ->columns([
                 TextColumn::make('item.item_code')
                     ->label('Kode')

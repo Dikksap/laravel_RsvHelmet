@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Exports\WarehouseStockExporter;
 use App\Filament\Pages\WarehouseStock;
 use App\Filament\Pages\WarehouseStockDetail;
 use App\Filament\Resources\InventoryBalances\Pages\CreateInventoryBalance;
@@ -10,6 +11,8 @@ use App\Models\InventoryBalance;
 use App\Models\Item;
 use App\Models\User;
 use App\Models\Warehouse;
+use Filament\Actions\ExportAction;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -225,5 +228,59 @@ class WarehouseStockPageTest extends TestCase
             'item_id' => $item->getKey(),
             'quantity_on_hand' => 25,
         ]);
+    }
+
+    public function test_warehouse_stock_export_action_opens(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        InventoryBalance::factory()->create(['warehouse_id' => $warehouse->getKey()]);
+
+        Livewire::test(WarehouseStockDetail::class, ['warehouse' => $warehouse])
+            ->mountAction(TestAction::make('export')->table())
+            ->assertHasNoActionErrors();
+    }
+
+    public function test_warehouse_stock_export_exports_only_the_selected_warehouse(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $otherWarehouse = Warehouse::factory()->create();
+
+        InventoryBalance::factory()->count(2)->create(['warehouse_id' => $warehouse->getKey()]);
+        InventoryBalance::factory()->create(['warehouse_id' => $otherWarehouse->getKey()]);
+
+        $fake = ExportAction::fake();
+
+        Livewire::test(WarehouseStockDetail::class, ['warehouse' => $warehouse])
+            ->callAction(TestAction::make('export')->table())
+            ->assertHasNoActionErrors();
+
+        $fake->assertDispatched(
+            WarehouseStockExporter::class,
+            fn ($export, $query): bool => $query->count() === 2,
+        );
+    }
+
+    public function test_warehouse_stock_export_formats_rows(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $item = Item::factory()->create([
+            'item_code' => 'HELM-EXP-1',
+            'item_name' => 'Helm Export',
+        ]);
+
+        $balance = InventoryBalance::factory()->create([
+            'warehouse_id' => $warehouse->getKey(),
+            'item_id' => $item->getKey(),
+            'quantity_on_hand' => 2.5,
+            'minimum_quantity' => 10,
+        ]);
+
+        $row = WarehouseStockExporter::test()->export($balance);
+
+        $this->assertSame('HELM-EXP-1', $row[0]);
+        $this->assertSame('Helm Export', $row[1]);
+        $this->assertSame('2.5', $row[4]);
+        $this->assertSame('10', $row[5]);
+        $this->assertSame('Menipis', $row[6]);
     }
 }
