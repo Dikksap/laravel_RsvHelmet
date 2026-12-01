@@ -42,17 +42,23 @@
 - [ViewStockOpname.php](file://app/Filament/Resources/StockOpnames/Pages/ViewStockOpname.php)
 - [StockOpnameService.php](file://app/Services/StockOpnameService.php)
 - [ProductionBatch.php](file://app/Models/ProductionBatch.php)
+- [ItemRequest.php](file://app/Models/ItemRequest.php)
+- [ItemRequestLine.php](file://app/Models/ItemRequestLine.php)
+- [ItemRequestService.php](file://app/Services/ItemRequestService.php)
+- [ItemRequestResource.php](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php)
+- [EditItemRequest.php](file://app/Filament/Resources/ItemRequests/Pages/EditItemRequest.php)
+- [ListItemRequests.php](file://app/Filament/Resources/ItemRequests/Pages/ListItemRequests.php)
+- [ItemRequestForm.php](file://app/Livewire/ItemRequestForm.php)
 </cite>
 
 ## Update Summary
 **Changes Made**
-- Added comprehensive delivery management resource with full CRUD functionality including custom pages (CreateDelivery, ListDeliveries, ViewDelivery)
-- Implemented relation managers for delivery lines and inventory movements with advanced stock validation
-- Integrated PDF generation for delivery notes with professional document templates
-- Enhanced navigation structure with new "Pengiriman" (Deliveries) group and badge showing draft deliveries count
-- Added delivery service layer for transactional operations including shipping and cancellation workflows
-- Updated AdminPanelProvider to register delivery PDF routes and maintain existing dashboard configuration
-- **Added 'Set Batch' modal dialogs in delivery and stock opname view pages with searchable select dropdowns and immediate feedback notifications**
+- Enhanced item request approval system with comprehensive over-approval support allowing approved quantities to exceed requested amounts
+- Implemented advanced inventory validation during transfer process with real-time stock availability checking
+- Added sophisticated bulk approval functionality that combines same items across multiple requests with intelligent quantity distribution
+- Updated approval schema to support partial approvals with detailed rejection notes and per-line decision tracking
+- Enhanced navigation badges showing pending request counts with warning colors for better visibility
+- Improved user experience with comprehensive form interfaces for approval workflows and real-time feedback notifications
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -67,10 +73,10 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document explains the comprehensive Filament admin panel implementation for inventory, production, master data, and delivery management. The system includes a complete authentication system, full CRUD resources for all business entities, custom pages for complex workflows, import/export functionality, custom form components, streamlined analytics widgets, and enhanced delivery management with professional document generation. The panel provides enhanced warehouse stock management with dedicated pages for per-warehouse stock viewing, inventory balance summaries, and stock card tracking. It also includes advanced external barang integration with batch synchronization capabilities and comprehensive delivery workflow management with stock movement tracking.
+This document explains the comprehensive Filament admin panel implementation for inventory, production, master data, delivery management, and enhanced item request approval workflows. The system includes a complete authentication system, full CRUD resources for all business entities, custom pages for complex workflows, import/export functionality, custom form components, streamlined analytics widgets, and enhanced delivery management with professional document generation. The panel provides enhanced warehouse stock management with dedicated pages for per-warehouse stock viewing, inventory balance summaries, and stock card tracking. It also includes advanced external barang integration with batch synchronization capabilities, comprehensive delivery workflow management with stock movement tracking, and sophisticated item request approval system with over-approval scenarios and proper inventory validation during transfer processes.
 
 ## Project Structure
-The admin panel is configured through a single provider that registers navigation groups, discovers resources and widgets, mounts custom pages, and applies theme and middleware. Resources are organized by domain under Filament/Resources with associated Pages and RelationManagers. Custom form components live under Filament/Forms/Components, and dashboard widgets under Filament/Widgets. The system includes specialized warehouse management pages under Filament/Pages for enhanced inventory control, external barang integration, and comprehensive delivery management with PDF generation capabilities. Styling is centralized in a Vite-managed CSS file.
+The admin panel is configured through a single provider that registers navigation groups, discovers resources and widgets, mounts custom pages, and applies theme and middleware. Resources are organized by domain under Filament/Resources with associated Pages and RelationManagers. Custom form components live under Filament/Forms/Components, and dashboard widgets under Filament/Widgets. The system includes specialized warehouse management pages under Filament/Pages for enhanced inventory control, external barang integration, comprehensive delivery management with PDF generation capabilities, and advanced item request approval workflows. Styling is centralized in a Vite-managed CSS file.
 
 ```mermaid
 graph TB
@@ -92,6 +98,9 @@ ItemRes["Item Resource"] --> BomLink["BOM Builder Link"]
 BomPage["BOM Builder Page"] --> BOMTree["Composition Tree & Shopping List"]
 AuthSystem["Authentication System"] --> LoginCustom["Custom Login Page"]
 ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
+ItemRequestApproval["Enhanced Item Request Approval"] --> ApprovalSchema["Advanced Approval Schema<br/>Over-approval Support"]
+ApprovalSchema --> InventoryValidation["Real-time Inventory Validation"]
+ApprovalSchema --> BulkApproval["Bulk Approval with Quantity Distribution"]
 ```
 
 **Diagram sources**
@@ -104,6 +113,7 @@ ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
 - [WarehouseStock.php:15-29](file://app/Filament/Pages/WarehouseStock.php#L15-L29)
 - [DeliveryResource.php:34-44](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L34-L44)
 - [DeliveryService.php:15-32](file://app/Services/DeliveryService.php#L15-L32)
+- [ItemRequestResource.php:274-329](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L274-L329)
 
 **Section sources**
 - [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
@@ -121,6 +131,12 @@ ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
   - Complete delivery workflow with draft creation, line item management, stock validation, shipping operations, and cancellation handling.
   - Professional PDF generation for delivery notes with company letterhead and signature sections.
   - Real-time stock availability checking and inventory movement tracking.
+- **Enhanced Item Request Approval System**:
+  - Advanced approval schema supporting over-approval scenarios where approved quantities can exceed requested amounts.
+  - Real-time inventory validation during transfer process ensuring stock availability before processing approvals.
+  - Sophisticated bulk approval functionality that combines same items across multiple requests with intelligent quantity distribution.
+  - Partial approval support with detailed rejection notes and per-line decision tracking.
+  - Navigation badges showing pending request counts with warning colors for better visibility.
 - Custom form component InfiniteSelect:
   - Extends base infinite select to support paginated options and search results via exposed methods.
 - Key resources:
@@ -129,7 +145,8 @@ ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
   - Warehouses: basic CRUD, counts of balances, infinite list.
   - Stock Opnames: draft badges, progress counters, difference indicators, date range filter, view-only for non-drafts, infinite list.
   - Inventory Balances: stock status, low-stock warning badge, bulk transfer action with validation and service integration, infinite list.
-  - **Deliveries**: comprehensive delivery management with status tracking, line item management, stock validation, and PDF generation.
+  - Deliveries: comprehensive delivery management with status tracking, line item management, stock validation, and PDF generation.
+  - **Item Requests**: advanced approval workflows with over-approval support, inventory validation, bulk approval with quantity distribution, and comprehensive status tracking.
 - **Enhanced warehouse stock pages**:
   - WarehouseStock: Main entry point for per-warehouse stock viewing with navigation badge showing low stock items.
   - WarehouseStockDetail: Detailed stock listing per warehouse with summary statistics and filtering capabilities.
@@ -152,6 +169,7 @@ ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
 - [StockOpnameResource.php:27-205](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L27-L205)
 - [InventoryBalanceResource.php:43-445](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L43-L445)
 - [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
+- [ItemRequestResource.php:46-831](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L46-L831)
 - [WarehouseStock.php:15-89](file://app/Filament/Pages/WarehouseStock.php#L15-L89)
 - [WarehouseStockDetail.php:19-149](file://app/Filament/Pages/WarehouseStockDetail.php#L19-L149)
 - [InventoryBalanceSummary.php:22-243](file://app/Filament/Pages/InventoryBalanceSummary.php#L22-L243)
@@ -163,9 +181,9 @@ ImportExport["Import/Export System"] --> BulkOperations["Bulk Operations"]
 The admin panel follows a layered structure:
 - Provider layer configures the panel, navigation, discovery, widgets, and middleware.
 - Authentication layer provides secure access with custom branding.
-- Pages provide custom UI beyond standard CRUD, such as the enhanced dashboard, external barang integration, BOM builder, enhanced warehouse stock management interfaces, and comprehensive delivery management.
+- Pages provide custom UI beyond standard CRUD, such as the enhanced dashboard, external barang integration, BOM builder, enhanced warehouse stock management interfaces, comprehensive delivery management, and advanced item request approval workflows.
 - Resources encapsulate model-specific forms, tables, filters, actions, and relations.
-- Services handle complex business logic with transactional integrity.
+- Services handle complex business logic with transactional integrity including sophisticated approval workflows and inventory validation.
 - Widgets deliver essential dashboard analytics using services.
 - Custom form components extend Filament's capabilities for large datasets.
 
@@ -236,6 +254,31 @@ class StockOpnameService {
 +cancel(opname)
 +updateBatch(opname, batchId)
 }
+class ItemRequestService {
++approve(itemRequest, attributes)
++reject(itemRequest, reason)
++resolveStatus(lines)
+}
+class ItemRequestResource {
++approveAction()
++rejectAction()
++approveBulkAction()
++approvalSchema(withRequestColumn)
++approvalRepeater(withRequestColumn)
++distributeApprovalRow(row)
+}
+class EditItemRequest {
++getHeaderActions()
+}
+class ListItemRequests {
++getHeaderActions()
+}
+class ItemRequestForm {
++submit()
++addLine()
++removeLine(index)
++selectItem(index, itemId)
+}
 class WarehouseStock {
 +getWarehouses()
 +getNavigationBadge()
@@ -305,6 +348,7 @@ AdminPanelProvider --> DashboardStatsOverview : "registers widget"
 AdminPanelProvider --> AuthSystem : "configures"
 AdminPanelProvider --> DaftarBarangEksternal : "discovers"
 AdminPanelProvider --> DeliveryResource : "discovers"
+AdminPanelProvider --> ItemRequestResource : "discovers"
 AdminPanelProvider --> WarehouseStock : "discovers"
 AdminPanelProvider --> WarehouseStockDetail : "discovers"
 AdminPanelProvider --> InventoryBalanceSummary : "discovers"
@@ -326,6 +370,10 @@ ViewDelivery --> DeliveryService : "uses"
 ViewDelivery --> LinesRelationManager : "uses"
 ViewDelivery --> MovementsRelationManager : "uses"
 ViewStockOpname --> StockOpnameService : "uses"
+ItemRequestResource --> ItemRequestService : "uses"
+EditItemRequest --> ItemRequestResource : "uses"
+ListItemRequests --> ItemRequestResource : "uses"
+ItemRequestForm --> ItemRequestService : "uses"
 ItemResource --> InfiniteSelect : "uses"
 InventoryBalanceResource --> InfiniteSelect : "uses"
 BomBuilder --> InfiniteSelect : "uses"
@@ -349,6 +397,11 @@ InventoryBalanceSummary --> WarehouseStock : "links to"
 - [MovementsRelationManager.php:10-57](file://app/Filament/Resources/Deliveries/RelationManagers/MovementsRelationManager.php#L10-L57)
 - [DeliveryService.php:15-192](file://app/Services/DeliveryService.php#L15-L192)
 - [StockOpnameService.php:144-162](file://app/Services/StockOpnameService.php#L144-L162)
+- [ItemRequestService.php:22-254](file://app/Services/ItemRequestService.php#L22-L254)
+- [ItemRequestResource.php:274-831](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L274-L831)
+- [EditItemRequest.php:8-20](file://app/Filament/Resources/ItemRequests/Pages/EditItemRequest.php#L8-L20)
+- [ListItemRequests.php:8-17](file://app/Filament/Resources/ItemRequests/Pages/ListItemRequests.php#L8-L17)
+- [ItemRequestForm.php:23-316](file://app/Livewire/ItemRequestForm.php#L23-L316)
 - [WarehouseStock.php:15-89](file://app/Filament/Pages/WarehouseStock.php#L15-L89)
 - [WarehouseStockDetail.php:19-149](file://app/Filament/Pages/WarehouseStockDetail.php#L19-L149)
 - [InventoryBalanceSummary.php:22-243](file://app/Filament/Pages/InventoryBalanceSummary.php#L22-L243)
@@ -632,6 +685,110 @@ F --> G["Stream PDF download"]
 - [DeliveryPdfController.php:9-22](file://app/Http/Controllers/DeliveryPdfController.php#L9-L22)
 - [delivery-note.blade.php:1-21](file://resources/views/pdf/delivery-note.blade.php#L1-L21)
 - [document.blade.php:1-327](file://resources/views/deliveries/document.blade.php#L1-L327)
+
+### Enhanced Item Request Approval System
+
+#### Item Request Resource
+- **Enhanced**: Comprehensive item request management with advanced approval workflows and over-approval support.
+- **Advanced Approval Schema**: Supports over-approval scenarios where approved quantities can exceed requested amounts with proper inventory validation during transfer process.
+- **Sophisticated Bulk Approval**: Combines same items across multiple requests with intelligent quantity distribution and allocation strategies.
+- **Real-time Inventory Validation**: Ensures stock availability before processing approvals with comprehensive validation rules.
+- **Navigation Badges**: Shows pending request counts with warning colors for better visibility and quick identification.
+
+Key Features:
+- **Over-approval Support**: Allows approved quantities to exceed requested amounts while maintaining proper inventory validation during transfer.
+- **Partial Approval Handling**: Supports partial approvals with detailed rejection notes and per-line decision tracking.
+- **Bulk Approval Intelligence**: Automatically combines identical items across multiple requests and distributes approved quantities intelligently.
+- **Inventory Validation**: Real-time stock availability checking ensures transfers only proceed when sufficient inventory exists.
+- **Status Management**: Comprehensive status tracking including pending, processing, completed, partial, and rejected states.
+
+```mermaid
+flowchart TD
+A["Open Item Requests"] --> B["Load requests with navigation badge"]
+B --> C["Display status badges with colors"]
+C --> D{"Status check"}
+D --> |Pending| E["Show approve/reject actions"]
+D --> |Completed| F["Show completed state"]
+D --> |Rejected| G["Show rejected state"]
+E --> H["Open approval modal"]
+H --> I["Validate inventory availability"]
+I --> J["Process approval with over-approval support"]
+J --> K["Transfer inventory if approved"]
+K --> L["Update request status"]
+```
+
+**Diagram sources**
+- [ItemRequestResource.php:153-271](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L153-L271)
+
+**Section sources**
+- [ItemRequestResource.php:46-831](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L46-L831)
+
+#### Approval Workflow
+
+##### Approve Action
+- **Enhanced**: Advanced approval modal with comprehensive form interface supporting over-approval scenarios.
+- **Form Interface**: Structured form with origin/destination warehouse display, line-by-line approval decisions, and rejection notes.
+- **Over-approval Support**: Allows approved quantities to exceed requested amounts while validating against actual inventory availability.
+- **Real-time Validation**: Checks stock availability and provides immediate feedback on approval feasibility.
+- **Transaction Processing**: Uses database locking and transactions to ensure data consistency during approval processing.
+
+##### Reject Action
+- **Enhanced**: Streamlined rejection workflow with mandatory rejection notes and comprehensive validation.
+- **Validation**: Ensures rejection reasons are provided and properly formatted.
+- **Status Updates**: Updates both request and line-level statuses appropriately without affecting inventory.
+
+##### Bulk Approval Action
+- **Enhanced**: Sophisticated bulk approval system that combines identical items across multiple requests.
+- **Intelligent Distribution**: Distributes approved quantities across requests based on creation order and available inventory.
+- **Quantity Allocation**: Handles over-approval scenarios by allocating excess quantities to the last request in sequence.
+- **Error Handling**: Reports individual request failures while processing valid requests successfully.
+
+```mermaid
+sequenceDiagram
+participant User as "User"
+participant ApprovalModal as "Approval Modal"
+participant ItemRequestService as "ItemRequestService"
+participant StockMovementService as "StockMovementService"
+participant Database as "Database"
+Note over User : Over-approval Scenario
+User->>ApprovalModal : Submit approval with quantity > requested
+ApprovalModal->>ItemRequestService : approve(request, attributes)
+ItemRequestService->>Database : Lock request for update
+Database-->>ItemRequestService : Return locked request
+ItemRequestService->>ItemRequestService : Validate over-approval scenario
+ItemRequestService->>StockMovementService : transferMany(items)
+StockMovementService->>Database : Validate inventory availability
+Database-->>StockMovementService : Confirm stock availability
+StockMovementService->>Database : Process inventory transfer
+Database-->>StockMovementService : Confirm transfer completion
+StockMovementService-->>ItemRequestService : Transfer result
+ItemRequestService->>Database : Update request and line statuses
+Database-->>ItemRequestService : Confirm status updates
+ItemRequestService-->>ApprovalModal : Success with over-approval confirmation
+ApprovalModal-->>User : Show success notification with details
+```
+
+**Diagram sources**
+- [ItemRequestResource.php:274-329](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L274-L329)
+- [ItemRequestService.php:22-182](file://app/Services/ItemRequestService.php#L22-L182)
+
+**Section sources**
+- [ItemRequestResource.php:274-446](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L274-L446)
+- [ItemRequestService.php:22-254](file://app/Services/ItemRequestService.php#L22-L254)
+
+#### EditItemRequest Page
+- **Enhanced**: Custom edit page with approval and reject actions integrated into header.
+- **Action Integration**: Provides quick access to approval and rejection workflows directly from the edit interface.
+- **Status Display**: Shows current request status and approval metadata in read-only format.
+
+#### ListItemRequests Page
+- **Enhanced**: Infinite scroll list page with comprehensive filtering and bulk approval capabilities.
+- **Navigation Badge**: Shows count of pending requests with warning color for immediate visibility.
+- **Bulk Operations**: Supports bulk approval of multiple requests with intelligent quantity distribution.
+
+**Section sources**
+- [EditItemRequest.php:8-20](file://app/Filament/Resources/ItemRequests/Pages/EditItemRequest.php#L8-L20)
+- [ListItemRequests.php:8-17](file://app/Filament/Resources/ItemRequests/Pages/ListItemRequests.php#L8-L17)
 
 ### Enhanced Stock Opname Management
 
@@ -998,6 +1155,12 @@ Widget-->>User : Render table with limited results
   - DeliveryPdfController for PDF generation.
   - Delivery, DeliveryLine models for data structure.
   - Warehouse and Item models for relationship management.
+- **Enhanced item request approval depends on**:
+  - ItemRequestService for sophisticated approval workflows with over-approval support.
+  - StockMovementService for inventory validation and transfer operations.
+  - ItemRequest and ItemRequestLine models for data structure.
+  - ItemRequestSetting model for warehouse configuration.
+  - InventoryBalance model for real-time stock availability checking.
 - **Enhanced warehouse pages depend on**:
   - InventoryBalance models and resources for stock data access.
   - Warehouse models for location-based filtering.
@@ -1018,7 +1181,9 @@ ExternalBarang --> ApiServices["ExternalBarangApiService, ExternalBarangSyncServ
 ExternalBarang --> ExternalModels["ExternalItemMapping, ExternalSyncedBarang"]
 Pages --> DeliveryManagement["Comprehensive Delivery Management"]
 DeliveryManagement --> DeliveryService["DeliveryService"]
-DeliveryService --> StockMovementService["StockMovementService"]
+DeliveryManagement --> ItemRequestApproval["Enhanced Item Request Approval"]
+ItemRequestApproval --> ItemRequestService["ItemRequestService"]
+ItemRequestService --> StockMovementService["StockMovementService"]
 DeliveryManagement --> DeliveryModels["Delivery, DeliveryLine Models"]
 DeliveryManagement --> PdfGeneration["DeliveryPdfController"]
 Pages --> WarehousePages["Enhanced Warehouse Stock Pages"]
@@ -1039,6 +1204,8 @@ Pages --> Services
 - [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
 - [DeliveryService.php:15-192](file://app/Services/DeliveryService.php#L15-L192)
 - [DeliveryPdfController.php:9-22](file://app/Http/Controllers/DeliveryPdfController.php#L9-L22)
+- [ItemRequestResource.php:46-831](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L46-L831)
+- [ItemRequestService.php:22-254](file://app/Services/ItemRequestService.php#L22-L254)
 - [WarehouseStock.php:15-89](file://app/Filament/Pages/WarehouseStock.php#L15-L89)
 - [WarehouseStockDetail.php:19-149](file://app/Filament/Pages/WarehouseStockDetail.php#L19-L149)
 - [InventoryBalanceSummary.php:22-243](file://app/Filament/Pages/InventoryBalanceSummary.php#L22-L243)
@@ -1055,6 +1222,8 @@ Pages --> Services
 - [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
 - [DeliveryService.php:15-192](file://app/Services/DeliveryService.php#L15-L192)
 - [DeliveryPdfController.php:9-22](file://app/Http/Controllers/DeliveryPdfController.php#L9-L22)
+- [ItemRequestResource.php:46-831](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L46-L831)
+- [ItemRequestService.php:22-254](file://app/Services/ItemRequestService.php#L22-L254)
 - [InventoryBalanceResource.php:385-401](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L385-L401)
 - [OutOfStockItemsTable.php:19-62](file://app/Filament/Widgets/OutOfStockItemsTable.php#L19-L62)
 - [RecentMovementsTable.php:19-77](file://app/Filament/Widgets/RecentMovementsTable.php#L19-L77)
@@ -1087,6 +1256,12 @@ Pages --> Services
   - Searchable select dropdowns use efficient batch querying with status filtering.
   - Immediate feedback notifications reduce unnecessary server requests.
   - Batch validation occurs server-side to ensure data integrity.
+- **Enhanced item request approval optimization**:
+  - Database locking with `lockForUpdate()` ensures concurrent access safety during approval processing.
+  - Efficient inventory validation with targeted queries per item during transfer operations.
+  - Bulk approval operations use intelligent grouping and distribution algorithms to minimize database operations.
+  - Real-time stock availability checking uses optimized queries with proper indexing.
+  - Transactional processing ensures data consistency while minimizing lock contention.
 
 [No sources needed since this section provides general guidance]
 
@@ -1131,6 +1306,15 @@ Pages --> Services
   - Batch assignment fails: Check validation exceptions and ensure batch ID is valid and not cancelled.
   - Feedback notifications not showing: Verify Notification::make() is called properly and persistent property is set for error cases.
   - Batch not updating: Check service layer updateBatch method and database transaction rollback scenarios.
+- **Enhanced item request approval troubleshooting**:
+  - Approval modal not appearing: Check if request is in pending status and settings are properly configured.
+  - Over-approval validation failing: Verify inventory availability exceeds requested amount and warehouse configuration is correct.
+  - Bulk approval quantity distribution issues: Check request creation order and ensure proper sequencing for quantity allocation.
+  - Inventory transfer failures: Verify stock availability in source warehouse and destination warehouse configuration.
+  - Navigation badge not updating: Check pending request count query and ensure proper status filtering.
+  - Partial approval status not reflecting: Verify resolveStatus logic and check line-level approval statuses.
+  - Rejection notes not saving: Check validation rules and textarea field configuration in approval schema.
+  - Settings configuration errors: Verify warehouse_id and destination_warehouse_id are properly set in ItemRequestSetting.
 
 **Section sources**
 - [InfiniteSelect.php:16-41](file://app/Filament/Forms/Components/InfiniteSelect.php#L16-L41)
@@ -1150,9 +1334,11 @@ Pages --> Services
 - [ViewDelivery.php:107-145](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L107-L145)
 - [ViewStockOpname.php:76-114](file://app/Filament/Resources/StockOpnames/Pages/ViewStockOpname.php#L76-L114)
 - [StockOpnameService.php:144-162](file://app/Services/StockOpnameService.php#L144-L162)
+- [ItemRequestResource.php:274-446](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L274-L446)
+- [ItemRequestService.php:22-254](file://app/Services/ItemRequestService.php#L22-L254)
 
 ## Conclusion
-The enhanced Filament admin panel provides a robust foundation for managing inventory, production, master data, and comprehensive delivery operations. With the comprehensive dashboard featuring DashboardStatsOverview, advanced external barang integration through DaftarBarangEksternal, enhanced warehouse stock management pages, authentication system, optimized navigation, and complete delivery management system with professional PDF generation, the system now offers superior visibility and control over all business operations. The new delivery management system provides complete workflow support from draft creation through shipping and cancellation, with real-time stock validation and professional document generation. The addition of 'Set Batch' modal dialogs in both delivery and stock opname view pages enhances traceability and reporting capabilities by allowing users to associate transactions with specific production batches. Following the patterns outlined here will help you extend the system consistently and maintain performance and usability across all modules.
+The enhanced Filament admin panel provides a robust foundation for managing inventory, production, master data, and comprehensive delivery operations. With the comprehensive dashboard featuring DashboardStatsOverview, advanced external barang integration through DaftarBarangEksternal, enhanced warehouse stock management pages, authentication system, optimized navigation, complete delivery management system with professional PDF generation, and sophisticated item request approval system with over-approval support, the system now offers superior visibility and control over all business operations. The new delivery management system provides complete workflow support from draft creation through shipping and cancellation, with real-time stock validation and professional document generation. The enhanced item request approval system supports over-approval scenarios with proper inventory validation during transfer processes, sophisticated bulk approval with intelligent quantity distribution, and comprehensive status tracking. Following the patterns outlined here will help you extend the system consistently and maintain performance and usability across all modules.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
@@ -1231,6 +1417,14 @@ Auth --> Mobile["Mobile stacked layout"]
   - Provide immediate feedback notifications for success and error cases.
   - Implement service layer methods for batch assignment with proper validation.
   - Ensure batch assignment is restricted to draft records for data integrity.
+- **For enhanced approval workflows**:
+  - Follow the pattern established by ItemRequestResource with sophisticated approval schemas.
+  - Implement over-approval support allowing approved quantities to exceed requested amounts.
+  - Integrate real-time inventory validation during transfer processes.
+  - Provide bulk approval functionality with intelligent quantity distribution.
+  - Implement comprehensive status tracking with partial approval support.
+  - Use database locking and transactions for concurrent access safety.
+  - Provide navigation badges showing pending approval counts for better visibility.
 
 **Section sources**
 - [ItemResource.php:37-298](file://app/Filament/Resources/Items/ItemResource.php#L37-L298)
@@ -1239,6 +1433,7 @@ Auth --> Mobile["Mobile stacked layout"]
 - [StockOpnameResource.php:27-205](file://app/Filament/Resources/StockOpnames/StockOpnameResource.php#L27-L205)
 - [InventoryBalanceResource.php:43-445](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L43-L445)
 - [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
+- [ItemRequestResource.php:46-831](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L46-L831)
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
 - [WarehouseStock.php:15-89](file://app/Filament/Pages/WarehouseStock.php#L15-L89)
 - [WarehouseStockDetail.php:19-149](file://app/Filament/Pages/WarehouseStockDetail.php#L19-L149)

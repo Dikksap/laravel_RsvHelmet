@@ -1,1 +1,0 @@
-Laravel-based warehouse, production batch, stock opname, item request, delivery, and external barang sync application with a Filament admin panel.

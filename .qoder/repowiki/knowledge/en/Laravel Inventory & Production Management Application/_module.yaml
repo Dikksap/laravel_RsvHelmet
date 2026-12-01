@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: ""
-title: RSV Helmet Inventory & Production Management (Laravel + Filament)
+title: Laravel Inventory & Production Management Application
 scope: []
 source_files: []
 depends_on: []

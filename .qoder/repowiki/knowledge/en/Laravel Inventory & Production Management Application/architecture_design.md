@@ -1,0 +1,11 @@
+Standard Laravel 13 application (PHP 8.3) organized under the conventional `app/` namespace:
+- `Models/` — Eloquent entities (`Item`, `ProductionBatch`, `InventoryBalance`, `Delivery`, `StockOpname`, etc.) with UUID primary keys, typed casts via `casts()`, fillable attributes via the `#[Fillable]` attribute, and relationship methods plus query scopes.
+- `Services/` — domain logic extracted from controllers/resources into single-responsibility classes (`BomExplosionService`, `BatchProgressService`, `BatchRequirementService`, `StockMovementService`, `ExternalBarangSyncService`, etc.) that models and resources call.
+- `Filament/` — the entire admin UI is built with Filament v5: `AdminPanelProvider` registers the `admin` panel at `/admin`, groups navigation into six collapsible sections (`Gudang`, `Permintaan Barang`, `Pengiriman`, `Produksi`, `Integrasi Eksternal`, `Data Master`), and auto-discovers Resources/Pages/Widgets. Each resource lives in its own directory under `Resources/<Entity>/` containing a `*Resource.php`, a `Pages/` subfolder with Create/Edit/List/View pages, and an optional `RelationManagers/` folder for nested relations.
+- `Http/Controllers/` — thin HTTP layer; only two controllers (`DeliveryPdfController`, `ItemRequestPdfController`) render dompdf views; most routes go to Filament or Livewire components.
+- `Livewire/ItemRequestForm.php` — public-facing form rendered by `routes/web.php` at `/permintaan-barang`.
+- `database/migrations/` — chronological schema evolution covering items/BOM, warehouses/inventory, production batches, stock opnames, item requests, external mappings/vendors, and deliveries.
+- `database/factories/` and `database/seeders/` provide test data and master-data seeding (`MasterDataSeeder`, `MasterItemSeeder`, `FinishGoodItemSeeder`).
+- `resources/views/` holds Blade templates for public pages, Filament custom pages, Livewire partials, and PDF layouts (`pdf/delivery-note.blade.php`, `pdf/item-request.blade.php`).
+- `lang/id/` provides Indonesian translations for auth/pagination/passwords/validation.
+- Deployment is Docker-based (`Dockerfile`, `Dockerfile.prod`, `docker-compose.yml`, `docker-compose.prod.yml`) with Nginx + PHP-FPM + Supervisor, and CI via `.github/workflows/ci-cd.yml`.

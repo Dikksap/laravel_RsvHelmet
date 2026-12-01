@@ -1,0 +1,1 @@
+Composer script `composer setup` runs the full bootstrap chain: install deps, copy `.env.example`, generate key, migrate, install npm assets, and build Vite. Development server is started via `composer dev` which invokes `artisan dev`. Tests are run through `composer test`, which clears config before `php artisan test`.

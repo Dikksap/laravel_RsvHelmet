@@ -10,6 +10,7 @@
 - [ItemBulkEditTest.php](file://tests/Feature/ItemBulkEditTest.php)
 - [UserManagementTest.php](file://tests/Feature/UserManagementTest.php)
 - [ItemRequestBulkApprovalTest.php](file://tests/Feature/ItemRequestBulkApprovalTest.php)
+- [ItemRequestApprovalTest.php](file://tests/Feature/ItemRequestApprovalTest.php)
 - [ItemRequestListFilterTest.php](file://tests/Feature/ItemRequestListFilterTest.php)
 - [ItemFactory.php](file://database/factories/ItemFactory.php)
 - [ProductionBatchFactory.php](file://database/factories/ProductionBatchFactory.php)
@@ -30,6 +31,7 @@
 **Changes Made**
 - Added comprehensive section on user management testing covering CRUD operations, authentication, and authorization
 - Enhanced item request workflow testing with bulk approval functionality and complex inventory calculations
+- **Updated**: Added detailed coverage of scenarios where bulk approvals can exceed total requested quantities across multiple requests
 - Added detailed coverage of list filtering functionality including date range filters and period presets
 - Updated architecture overview to include Filament resource testing patterns
 - Expanded Livewire integration testing examples with advanced bulk action patterns
@@ -224,6 +226,7 @@ Extensive test coverage validates complex item request approval workflows with b
 - Skipping records without submitted decisions.
 - Combining same items across selected requests.
 - Distributing grouped quantities across requests chronologically.
+- **Updated**: Handling scenarios where approvals can exceed total requested quantities across multiple requests.
 - Reporting partial failures when some requests cannot be processed.
 - Inventory balance updates and movement tracking.
 - Request status transitions (pending → completed/partial/rejected).
@@ -256,8 +259,35 @@ LW-->>T : Assert status changes and inventory movements
 - [ItemRequestBulkApprovalTest.php:80-118](file://tests/Feature/ItemRequestBulkApprovalTest.php#L80-L118)
 - [ItemRequestBulkApprovalTest.php:120-167](file://tests/Feature/ItemRequestBulkApprovalTest.php#L120-L167)
 - [ItemRequestBulkApprovalTest.php:169-224](file://tests/Feature/ItemRequestBulkApprovalTest.php#L169-L224)
-- [ItemRequestBulkApprovalTest.php:226-273](file://tests/Feature/ItemRequestBulkApprovalTest.php#L226-L273)
+- [ItemRequestBulkApprovalTest.php:226-281](file://tests/Feature/ItemRequestBulkApprovalTest.php#L226-L281)
+- [ItemRequestBulkApprovalTest.php:283-330](file://tests/Feature/ItemRequestBulkApprovalTest.php#L283-L330)
 - [ItemRequestResource.php:376-446](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L376-L446)
+
+### Excess Quantity Approval Scenarios
+**New** The bulk approval system now supports scenarios where the approved quantity can exceed the total requested quantity across multiple requests. This behavior is validated by comprehensive test coverage that ensures:
+
+- When approving multiple requests for the same item, the total approved quantity can exceed the sum of individual requested quantities.
+- Excess quantities are distributed to the last request in chronological order.
+- Inventory movements accurately reflect the approved quantities even when they exceed original requests.
+- Request statuses are properly updated based on the final approved amounts.
+
+```mermaid
+flowchart TD
+Start(["Excess Quantity Approval"]) --> Setup["Create Multiple Requests for Same Item"]
+Setup --> ApproveExcess["Approve Total > Sum of Requests"]
+ApproveExcess --> Distribute["Distribute Excess to Last Request"]
+Distribute --> Validate["Validate Inventory Movements"]
+Validate --> StatusUpdate["Update Request Statuses"]
+StatusUpdate --> End(["Complete"])
+```
+
+**Diagram sources**
+- [ItemRequestBulkApprovalTest.php:226-281](file://tests/Feature/ItemRequestBulkApprovalTest.php#L226-L281)
+- [ItemRequestResource.php:740-765](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L740-L765)
+
+**Section sources**
+- [ItemRequestBulkApprovalTest.php:226-281](file://tests/Feature/ItemRequestBulkApprovalTest.php#L226-L281)
+- [ItemRequestResource.php:740-765](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L740-L765)
 
 ### List Filtering Functionality Testing
 Comprehensive test coverage validates advanced filtering capabilities for item request lists. The ItemRequestListFilterTest covers:
@@ -462,7 +492,7 @@ Examples in the repository:
 - Avoid mocking the query builder; assert real records and serialized model shapes when necessary.
 
 Evidence:
-- `ProductionBatchTest`, `InventoryBalanceTest`, `ItemBulkEditTest`, `UserManagementTest`, `ItemRequestBulkApprovalTest`, and `ItemRequestListFilterTest` use `RefreshDatabase`.
+- `ProductionBatchTest`, `InventoryBalanceTest`, `ItemBulkEditTest`, `UserManagementTest`, `ItemRequestBulkApprovalTest`, `ItemRequestApprovalTest`, and `ItemRequestListFilterTest` use `RefreshDatabase`.
 - `phpunit.xml` configures SQLite in memory.
 
 **Section sources**
@@ -471,6 +501,7 @@ Evidence:
 - [ItemBulkEditTest.php:18-25](file://tests/Feature/ItemBulkEditTest.php#L18-L25)
 - [UserManagementTest.php:18-25](file://tests/Feature/UserManagementTest.php#L18-L25)
 - [ItemRequestBulkApprovalTest.php:18-27](file://tests/Feature/ItemRequestBulkApprovalTest.php#L18-L27)
+- [ItemRequestApprovalTest.php:22-24](file://tests/Feature/ItemRequestApprovalTest.php#L22-L24)
 - [ItemRequestListFilterTest.php:14-21](file://tests/Feature/ItemRequestListFilterTest.php#L14-L21)
 - [phpunit.xml:20-35](file://phpunit.xml#L20-L35)
 - [isolation.md:47-52](file://.claude/skills/testing-best-practices/rules/isolation.md#L47-L52)
@@ -481,7 +512,7 @@ Evidence:
 - External API integrations: HTTP fakes cover list/detail/recap/variants/ping endpoints with precise endpoint matching.
 - Bulk editing operations: comprehensive validation of Filament bulk actions, selective field updates, validation requirements, and database state changes are thoroughly tested.
 - User management workflows: complete CRUD operations, authentication, authorization, password handling, and profile management are extensively tested.
-- Item request processing: complex approval workflows with bulk operations, inventory distribution, chronological processing, and partial fulfillment scenarios are comprehensively validated.
+- Item request processing: complex approval workflows with bulk operations, inventory distribution, chronological processing, partial fulfillment scenarios, and **updated**: excess quantity distribution across multiple requests are comprehensively validated.
 
 **Section sources**
 - [ProductionBatchTest.php:40-142](file://tests/Feature/ProductionBatchTest.php#L40-L142)
@@ -490,7 +521,8 @@ Evidence:
 - [ExternalBarangApiServiceTest.php:11-149](file://tests/Feature/ExternalBarangApiServiceTest.php#L11-L149)
 - [ItemBulkEditTest.php:27-129](file://tests/Feature/ItemBulkEditTest.php#L27-L129)
 - [UserManagementTest.php:27-151](file://tests/Feature/UserManagementTest.php#L27-L151)
-- [ItemRequestBulkApprovalTest.php:29-273](file://tests/Feature/ItemRequestBulkApprovalTest.php#L29-L273)
+- [ItemRequestBulkApprovalTest.php:29-330](file://tests/Feature/ItemRequestBulkApprovalTest.php#L29-L330)
+- [ItemRequestApprovalTest.php:43-200](file://tests/Feature/ItemRequestApprovalTest.php#L43-L200)
 - [ItemRequestListFilterTest.php:23-62](file://tests/Feature/ItemRequestListFilterTest.php#L23-L62)
 
 ## Dependency Analysis
@@ -519,6 +551,9 @@ UM --> DB
 IRA["ItemRequestBulkApprovalTest"] --> IR["ItemRequestResource"]
 IRA --> LW
 IRA --> DB
+IAR["ItemRequestApprovalTest"] --> IR
+IAR --> LW
+IAR --> DB
 ILF["ItemRequestListFilterTest"] --> IR
 ILF --> LW
 ILF --> DB
@@ -530,7 +565,8 @@ ILF --> DB
 - [ItemBulkEditTest.php:27-67](file://tests/Feature/ItemBulkEditTest.php#L27-L67)
 - [ExternalBarangApiServiceTest.php:11-49](file://tests/Feature/ExternalBarangApiServiceTest.php#L11-L49)
 - [UserManagementTest.php:27-151](file://tests/Feature/UserManagementTest.php#L27-L151)
-- [ItemRequestBulkApprovalTest.php:29-273](file://tests/Feature/ItemRequestBulkApprovalTest.php#L29-L273)
+- [ItemRequestBulkApprovalTest.php:29-330](file://tests/Feature/ItemRequestBulkApprovalTest.php#L29-L330)
+- [ItemRequestApprovalTest.php:43-200](file://tests/Feature/ItemRequestApprovalTest.php#L43-L200)
 - [ItemRequestListFilterTest.php:23-62](file://tests/Feature/ItemRequestListFilterTest.php#L23-L62)
 
 **Section sources**
@@ -539,7 +575,8 @@ ILF --> DB
 - [ItemBulkEditTest.php:27-67](file://tests/Feature/ItemBulkEditTest.php#L27-L67)
 - [ExternalBarangApiServiceTest.php:11-49](file://tests/Feature/ExternalBarangApiServiceTest.php#L11-L49)
 - [UserManagementTest.php:27-151](file://tests/Feature/UserManagementTest.php#L27-L151)
-- [ItemRequestBulkApprovalTest.php:29-273](file://tests/Feature/ItemRequestBulkApprovalTest.php#L29-L273)
+- [ItemRequestBulkApprovalTest.php:29-330](file://tests/Feature/ItemRequestBulkApprovalTest.php#L29-L330)
+- [ItemRequestApprovalTest.php:43-200](file://tests/Feature/ItemRequestApprovalTest.php#L43-L200)
 - [ItemRequestListFilterTest.php:23-62](file://tests/Feature/ItemRequestListFilterTest.php#L23-L62)
 
 ## Performance Considerations
@@ -573,12 +610,13 @@ Common issues and resolutions:
 - User management test failures: Verify authentication setup and password hashing configuration.
 - Item request processing issues: Check warehouse configuration and inventory balance setup in test data.
 - Filter functionality problems: Ensure proper date formatting and timezone handling in filter tests.
+- **Updated**: Excess quantity approval issues: Verify that the distribution logic correctly handles cases where approved quantities exceed total requested quantities across multiple requests.
 
 **Section sources**
 - [isolation.md:16-46](file://.claude/skills/testing-best-practices/rules/isolation.md#L16-L46)
 - [performance.md:18-47](file://.claude/skills/testing-best-practices/rules/performance.md#L18-L47)
 
 ## Conclusion
-RSV Helmet's testing strategy emphasizes observable behavior, strict isolation, and deterministic data. Feature tests validate user workflows through Filament and Livewire, including comprehensive bulk editing operations, user management workflows, item request processing with complex approval scenarios, and advanced filtering capabilities, while unit tests focus on framework-independent logic. External dependencies are isolated using fakes and mocks, and databases are tested with real queries against an in-memory SQLite instance. Factories provide clean, readable test data. Performance optimizations and CI automation ensure fast, reliable feedback loops. Following the established naming, assertion, and isolation rules will keep the suite maintainable and effective.
+RSV Helmet's testing strategy emphasizes observable behavior, strict isolation, and deterministic data. Feature tests validate user workflows through Filament and Livewire, including comprehensive bulk editing operations, user management workflows, item request processing with complex approval scenarios including excess quantity distribution, and advanced filtering capabilities, while unit tests focus on framework-independent logic. External dependencies are isolated using fakes and mocks, and databases are tested with real queries against an in-memory SQLite instance. Factories provide clean, readable test data. Performance optimizations and CI automation ensure fast, reliable feedback loops. Following the established naming, assertion, and isolation rules will keep the suite maintainable and effective.
 
-The addition of comprehensive test coverage for user management, item request bulk approval, and list filtering demonstrates the robustness of the testing approach, validating complex user workflows that involve multiple database operations, validation rules, authentication and authorization, inventory calculations, and sophisticated user interface interactions through Filament's complete resource system including forms, tables, actions, bulk operations, and filtering capabilities.
+The addition of comprehensive test coverage for user management, item request bulk approval including scenarios where approvals can exceed total requested quantities, and list filtering demonstrates the robustness of the testing approach, validating complex user workflows that involve multiple database operations, validation rules, authentication and authorization, inventory calculations, and sophisticated user interface interactions through Filament's complete resource system including forms, tables, actions, bulk operations, and filtering capabilities.

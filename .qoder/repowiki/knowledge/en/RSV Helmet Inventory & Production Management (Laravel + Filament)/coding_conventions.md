@@ -1,5 +1,0 @@
-- Filament resources follow a per-entity directory under `app/Filament/Resources/{Entity}/` containing a `{Entity}Resource.php`, a `Pages/` subdirectory with Create/Edit/List pages, and an optional `RelationManagers/` subdirectory for related tables.
-- Domain operations are extracted into single-responsibility classes under `app/Services/` (e.g. `BomExplosionService`, `StockMovementService`, `DeliveryService`) rather than being placed in controllers or models.
-- Navigation is organized through grouped `NavigationGroup::make(...)->collapsible()` entries in `AdminPanelProvider`, with each resource declaring its group via `protected static string|UnitEnum|null $navigationGroup`.
-- Eloquent relationships use explicit relationship methods on models paired with dedicated RelationManager classes in `app/Filament/Resources/{Entity}/RelationManagers/` for Filament table views of those relations.
-- Database schema changes are expressed as timestamp-prefixed migration files under `database/migrations/`, with corresponding Eloquent factories under `database/factories/` named after their model.

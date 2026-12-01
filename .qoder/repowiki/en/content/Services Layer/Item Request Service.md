@@ -13,6 +13,13 @@
 - [item-request.blade.php](file://resources/views/pdf/item-request.blade.php)
 </cite>
 
+## Update Summary
+**Changes Made**
+- Updated approval workflow documentation to reflect enhanced flexibility allowing approved quantities to exceed requested quantities
+- Modified validation rules section to show validation moved from approval stage to transfer process
+- Updated business rules for item allocation to accommodate flexible inventory management
+- Enhanced error handling documentation for insufficient stock scenarios during transfers
+
 ## Table of Contents
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
@@ -26,6 +33,8 @@
 
 ## Introduction
 This document explains the item request processing and validation system centered on the `ItemRequestService`. It covers how requests are created, validated, approved or rejected, how inventory is allocated through warehouse transfers, and how PDF documents are generated for sharing. The documentation also describes the request lifecycle, approval workflow, integration with inventory management, business rules for allocation and partial approvals, and error handling for invalid inputs, insufficient stock, and rejections.
+
+**Updated** The approval workflow now supports flexible quantity management where approved quantities can exceed requested quantities when sufficient warehouse stock is available, with validation moved to the transfer process for more efficient inventory management.
 
 ## Project Structure
 The item request feature spans service logic, Eloquent models, a Livewire form, a PDF controller, routing, and a Blade template:
@@ -65,14 +74,14 @@ PdfController --> PdfView["Blade PDF Template"]
 - [web.php:11-17](file://routes/web.php#L11-L17)
 
 **Section sources**
-- [ItemRequestService.php:14-257](file://app/Services/ItemRequestService.php#L14-L257)
-- [ItemRequest.php:26-134](file://app/Models/ItemRequest.php#L26-L134)
-- [ItemRequestLine.php:21-79](file://app/Models/ItemRequestLine.php#L21-L79)
-- [ItemRequestSetting.php:13-37](file://app/Models/ItemRequestSetting.php#L13-L37)
-- [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
-- [ItemRequestForm.php:22-304](file://app/Livewire/ItemRequestForm.php#L22-L304)
-- [ItemRequestPdfController.php:9-19](file://app/Http/Controllers/ItemRequestPdfController.php#L9-L19)
-- [web.php:11-17](file://routes/web.php#L11-L17)
+- [ItemRequestService.php:14-254](file://app/Services/ItemRequestService.php#L14-L254)
+- [ItemRequest.php:26-135](file://app/Models/ItemRequest.php#L26-L135)
+- [ItemRequestLine.php:21-86](file://app/Models/ItemRequestLine.php#L21-L86)
+- [ItemRequestSetting.php:13-38](file://app/Models/ItemRequestSetting.php#L13-L38)
+- [StockMovementService.php:17-453](file://app/Services/StockMovementService.php#L17-L453)
+- [ItemRequestForm.php:22-316](file://app/Livewire/ItemRequestForm.php#L22-L316)
+- [ItemRequestPdfController.php:9-20](file://app/Http/Controllers/ItemRequestPdfController.php#L9-L20)
+- [web.php:11-18](file://routes/web.php#L11-L18)
 - [item-request.blade.php:1-21](file://resources/views/pdf/item-request.blade.php#L1-L21)
 
 ## Core Components
@@ -85,10 +94,10 @@ PdfController --> PdfView["Blade PDF Template"]
 - `ItemRequestPdfController`: Renders a signed PDF for an existing request.
 
 **Section sources**
-- [ItemRequestService.php:22-257](file://app/Services/ItemRequestService.php#L22-L257)
-- [ItemRequest.php:31-134](file://app/Models/ItemRequest.php#L31-L134)
-- [ItemRequestLine.php:26-79](file://app/Models/ItemRequestLine.php#L26-L79)
-- [ItemRequestSetting.php:18-37](file://app/Models/ItemRequestSetting.php#L18-L37)
+- [ItemRequestService.php:22-254](file://app/Services/ItemRequestService.php#L22-L254)
+- [ItemRequest.php:31-135](file://app/Models/ItemRequest.php#L31-L135)
+- [ItemRequestLine.php:26-86](file://app/Models/ItemRequestLine.php#L26-L86)
+- [ItemRequestSetting.php:18-38](file://app/Models/ItemRequestSetting.php#L18-L38)
 - [StockMovementService.php:209-289](file://app/Services/StockMovementService.php#L209-L289)
 - [ItemRequestForm.php:95-151](file://app/Livewire/ItemRequestForm.php#L95-L151)
 - [ItemRequestPdfController.php:11-17](file://app/Http/Controllers/ItemRequestPdfController.php#L11-L17)
@@ -103,7 +112,8 @@ The end-to-end flow consists of three main phases:
 
 2. Approval Workflow
    - An approver calls `ItemRequestService::approve()` with per-line decisions.
-   - The service locks the request and its lines, validates warehouse settings, validates decisions, and optionally transfers stock for approved lines.
+   - The service locks the request and its lines, validates warehouse settings, validates decisions, and optionally transfers stock for approved items.
+   - **Enhanced**: Approved quantities can now exceed requested quantities when sufficient warehouse stock is available.
    - Per-line approval states and quantities are updated.
    - The request status becomes `completed`, `partial`, or `rejected` based on line outcomes.
 
@@ -128,6 +138,7 @@ Approver->>Service : approve(request, decisions)
 Service->>Settings : current()
 Service->>DB : Lock request + lines
 Service->>Stock : transferMany(approved items)
+Note over Service,Stock : Flexible quantity validation<br/>at transfer stage
 Stock-->>Service : Transfer results
 Service->>DB : Update line approvals + request status
 User->>PDF : Signed PDF URL
@@ -160,7 +171,7 @@ Key behaviors:
   - Loads all lines with associated items under lock.
   - Requires a decision for every line.
   - For rejected lines, requires a non-empty rejection note within length limits.
-  - For approved lines, requires a mapped item and a positive approved quantity not exceeding the requested quantity.
+  - **Enhanced**: For approved lines, allows any positive approved quantity without requiring it to not exceed the requested quantity.
   - Calls `StockMovementService::transferMany()` when there are approved items.
   - Updates per-line approval status, approved quantity, and rejection notes.
   - Resolves the request status to `completed`, `partial`, or `rejected`.
@@ -188,7 +199,7 @@ LoadSettings --> ValidateWarehouses["Validate origin/destination<br/>active and 
 ValidateWarehouses --> LoadLines["Load lines with items"]
 LoadLines --> ValidateDecisions["Validate per-line decisions"]
 ValidateDecisions --> ApprovedItems{"Any approved items?"}
-ApprovedItems --> |Yes| Transfer["StockMovementService.transferMany()"]
+ApprovedItems --> |Yes| Transfer["StockMovementService.transferMany()<br/>Flexible quantity validation"]
 ApprovedItems --> |No| UpdateLines["Update line approvals"]
 Transfer --> UpdateLines
 UpdateLines --> ResolveStatus["Resolve request status"]
@@ -201,7 +212,7 @@ ErrorPending --> End
 - [ItemRequestService.php:22-185](file://app/Services/ItemRequestService.php#L22-L185)
 
 **Section sources**
-- [ItemRequestService.php:22-257](file://app/Services/ItemRequestService.php#L22-L257)
+- [ItemRequestService.php:22-254](file://app/Services/ItemRequestService.php#L22-L254)
 
 ### ItemRequest Model
 Responsibilities:
@@ -216,7 +227,7 @@ Important details:
 - Relationships support navigation to related entities for reporting and PDF generation.
 
 **Section sources**
-- [ItemRequest.php:26-134](file://app/Models/ItemRequest.php#L26-L134)
+- [ItemRequest.php:26-135](file://app/Models/ItemRequest.php#L26-L135)
 
 ### ItemRequestLine Model
 Responsibilities:
@@ -229,7 +240,7 @@ Important details:
 - Relationship to the parent request and the mapped item.
 
 **Section sources**
-- [ItemRequestLine.php:21-79](file://app/Models/ItemRequestLine.php#L21-L79)
+- [ItemRequestLine.php:21-86](file://app/Models/ItemRequestLine.php#L21-L86)
 
 ### ItemRequestSetting Model
 Responsibilities:
@@ -241,12 +252,12 @@ Important details:
 - `isConfigured()` indicates whether both warehouses are set.
 
 **Section sources**
-- [ItemRequestSetting.php:13-37](file://app/Models/ItemRequestSetting.php#L13-L37)
+- [ItemRequestSetting.php:13-38](file://app/Models/ItemRequestSetting.php#L13-L38)
 
 ### StockMovementService Integration
 Responsibilities relevant to item requests:
 - `transferMany(array $attributes)` validates origin/destination warehouses, aggregates quantities per item, checks available stock, and creates paired outgoing/incoming inventory movements.
-- Shortage detection prevents approvals from moving more stock than available.
+- **Enhanced**: Shortage detection occurs during the transfer process rather than at approval time, allowing flexible quantity management.
 
 Integration points:
 - `ItemRequestService::approve()` passes approved items, warehouse IDs, occurrence time, reference code, note, requester ID, and the request ID to `transferMany()`.
@@ -351,10 +362,10 @@ ItemRequest --> ItemRequest : "self-status"
 ```
 
 **Diagram sources**
-- [ItemRequestService.php:22-257](file://app/Services/ItemRequestService.php#L22-L257)
-- [ItemRequest.php:26-134](file://app/Models/ItemRequest.php#L26-L134)
-- [ItemRequestLine.php:21-79](file://app/Models/ItemRequestLine.php#L21-L79)
-- [ItemRequestSetting.php:13-37](file://app/Models/ItemRequestSetting.php#L13-L37)
+- [ItemRequestService.php:22-254](file://app/Services/ItemRequestService.php#L22-L254)
+- [ItemRequest.php:26-135](file://app/Models/ItemRequest.php#L26-L135)
+- [ItemRequestLine.php:21-86](file://app/Models/ItemRequestLine.php#L21-L86)
+- [ItemRequestSetting.php:13-38](file://app/Models/ItemRequestSetting.php#L13-L38)
 - [StockMovementService.php:209-289](file://app/Services/StockMovementService.php#L209-L289)
 
 ## Performance Considerations
@@ -383,8 +394,9 @@ Common issues and resolutions:
   - Ensure active divisions and active items are selected.
 
 - Insufficient stock during approval:
-  - If approved quantities exceed available stock, `StockMovementService` throws a validation exception listing shortages.
+  - **Enhanced**: Stock validation now occurs during the transfer process rather than at approval time. If approved quantities exceed available stock, `StockMovementService` throws a validation exception listing shortages.
   - Reduce approved quantities or increase stock before approving.
+  - The system now allows approving quantities larger than requested, but stock availability is checked during transfer.
 
 - Rejection errors:
   - Global rejection requires a non-empty reason.
@@ -405,6 +417,8 @@ Common issues and resolutions:
 - [StockMovementService.php:249-265](file://app/Services/StockMovementService.php#L249-L265)
 
 ## Conclusion
-The `ItemRequestService` centralizes the approval and rejection workflow for item requests, enforcing strict validation, safe concurrency, and consistent inventory updates. Combined with the Livewire form for creation and the PDF controller for document generation, the system provides a complete lifecycle from request submission to fulfillment and documentation. Proper configuration of warehouses, careful validation of per-line decisions, and adherence to stock availability rules are essential to maintaining accurate inventory and reliable approvals.
+The `ItemRequestService` centralizes the approval and rejection workflow for item requests, enforcing strict validation, safe concurrency, and consistent inventory updates. Combined with the Livewire form for creation and the PDF controller for document generation, the system provides a complete lifecycle from request submission to fulfillment and documentation. 
+
+**Enhanced** The improved approval workflow now offers greater flexibility by allowing approved quantities to exceed requested quantities when sufficient warehouse stock is available, with validation moved to the transfer process for more efficient inventory management. Proper configuration of warehouses, careful validation of per-line decisions, and adherence to stock availability rules are essential to maintaining accurate inventory and reliable approvals.
 
 [No sources needed since this section summarizes without analyzing specific files]

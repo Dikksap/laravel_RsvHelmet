@@ -1,1 +1,0 @@
-Run `composer run setup` to install deps, copy `.env.example`, generate key, migrate, build assets; development server via `composer run dev`; tests via `composer run test` which clears config before running `php artisan test`; production deployment through `docker-compose.prod.yml` with required env vars `APP_KEY`, `DB_PASSWORD`, and `EXTERNAL_BARANG_API_URL`.

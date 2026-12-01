@@ -1,0 +1,1 @@
+Laravel 13 + PHP 8.3, Filament v5 admin panel, Livewire for the public item-request form, barryvdh/laravel-dompdf for delivery/item-request PDFs, filament-infinite-scroll and mrpunyapal/filament-infinite-select for large select lists, Faker for factories, PHPUnit 12 for tests.

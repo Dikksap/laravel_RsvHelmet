@@ -1,1 +1,0 @@
-Laravel 13 + PHP 8.3, Filament 5.x admin panel, Livewire, Vite 8 + Tailwind CSS 4, barryvdh/laravel-dompdf for PDF generation, mariadb:11 as the database, Docker Compose for orchestration, PHPUnit 12 for tests.
