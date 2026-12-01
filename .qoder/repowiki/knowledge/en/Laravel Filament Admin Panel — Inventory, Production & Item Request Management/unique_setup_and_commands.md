@@ -1,1 +1,0 @@
-Composer script `composer setup` runs install, env copy, key generate, migrate, npm install, and npm build; development server via `composer dev` (artisan serve); tests via `composer test` which clears config before phpunit; production deployment uses `deploy.sh` and docker-compose.prod.yml with nginx.conf/php.ini/supervisord.conf.

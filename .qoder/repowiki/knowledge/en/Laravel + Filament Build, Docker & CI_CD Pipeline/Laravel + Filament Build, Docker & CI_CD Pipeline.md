@@ -7,8 +7,6 @@ scope:
 source_files:
     - composer.json
     - package.json
-    - vite.config.js
-    - phpunit.xml
     - Dockerfile
     - Dockerfile.prod
     - docker-compose.yml
@@ -23,85 +21,83 @@ source_files:
 
 ## Overview
 
-The project is a Laravel 13 / PHP 8.4 application with a Filament admin panel. Build and deployment are handled through three layers:
+The project is a Laravel 13 / Filament 5 application built with a multi-stage Docker pipeline and GitHub Actions CI/CD. There is no Makefile; build orchestration lives in `composer.json` scripts, `package.json`, two Dockerfiles, two `docker-compose.*.yml` files, a shell `deploy.sh`, and `.github/workflows/ci-cd.yml`.
 
-1. **Composer** for PHP dependency management (`composer.json`).
-2. **Vite + Tailwind CSS v4** for frontend asset compilation (`vite.config.js`, `package.json`).
-3. **Docker + GitHub Actions** for containerization, testing, image publishing to GHCR, and optional SSH-based server deployment.
+## Build System Components
 
-There is no Makefile; orchestration lives in shell scripts and YAML files.
+### PHP / Composer
+- `composer.json` declares `php ^8.3` and Laravel 13.17 as the runtime baseline.
+- Key scripts:
+  - `composer setup` — installs deps, copies `.env.example`, runs `key:generate`, `migrate --force`, then `npm install` + `npm run build` (the canonical one-shot bootstrap).
+  - `composer dev` — delegates to `php artisan dev` (Laravel Vite dev server via Laravel Boost).
+  - `composer test` — clears config then runs PHPUnit.
+  - `post-autoload-dump` runs `filament:upgrade` so Filament assets are refreshed on every `composer update/install`.
+  - `post-update-cmd` re-publishes Laravel assets (`vendor:publish --tag=laravel-assets`).
+- Dev-only tooling includes `laravel/pint` (code style), `laravel/pail`, `laravel/pao`, `mockery/mockery`, `nunomaduro/collision`, `phpunit/phpunit ^12.5.12`.
 
-## Key Files
+### Frontend / Node
+- `package.json` uses Vite 8 + Tailwind CSS v4 via `@tailwindcss/vite`; the app is ESM (`"type": "module"`).
+- Scripts: `npm run build` → `vite build`; `npm run dev` → `vite`. The optional `@laravel/multiplex` dependency is present but not wired into any script.
+- Vite configuration and resources live under `resources/css`, `resources/js`, `resources/views`, and `vite.config.js`.
 
-- `composer.json` — PHP dependencies, autoload PSR-4, Composer script hooks (`setup`, `dev`, `test`, `post-autoload-dump`, `post-update-cmd`, `post-root-package-install`, `post-create-project-cmd`).
-- `package.json` — Vite build/dev scripts, Tailwind CSS v4, `laravel-vite-plugin`.
-- `vite.config.js` — Inputs: `resources/css/app.css`, `resources/css/filament/admin/theme.css`, `resources/js/app.js`; dev server on port `5174` with HMR refresh.
-- `phpunit.xml` — Unit + Feature test suites, source coverage over `app/`, in-memory SQLite for tests.
-- `Dockerfile` — Development image based on `php:8.4-cli`, exposes port 8000, runs `php artisan serve`.
-- `Dockerfile.prod` — Multi-stage production image (see Architecture below).
-- `docker-compose.yml` — Local dev stack: `app` (built from `.`) + `db` (MariaDB 11), host user passthrough via `${UID:-1000}:${GID:-1000}`.
-- `docker-compose.prod.yml` — Production stack pulling prebuilt image `${IMAGE_NAME:-ghcr.io/dikksap/laravel_rsvhelmet:latest}`, MariaDB with explicit `utf8mb4_unicode_ci` collation and `+07:00` timezone.
-- `.github/workflows/ci-cd.yml` — Three jobs: `test`, `build-and-push`, `deploy`.
-- `deploy.sh` — Manual one-shot deploy script mirroring the CI deploy steps.
-- `docker/production/` — Runtime config: `nginx.conf`, `php.ini`, `supervisord.conf`, `entrypoint.sh`.
+### Docker Images
+Two images are maintained:
 
-## Architecture
+1. **Development image** (`Dockerfile`) — based on `php:8.4-cli`, exposes port 8000, runs `php artisan serve --host=0.0.0.0 --port=8000`. Installs PDO MySQL, bcmath, gd, intl, zip, opcache, pcntl extensions.
 
-### Multi-stage Dockerfile.prod
+2. **Production image** (`Dockerfile.prod`) — three-stage build:
+   - Stage 1 (`composer-builder`): `composer install --no-dev --prefer-dist --optimize-autoloader --no-scripts --ignore-platform-reqs`.
+   - Stage 2 (`frontend-builder`): `node:22-alpine`, runs `npm ci`, then `npm run build` after copying `vendor`, `vite.config.js`, `resources`, and `app` (Filament custom theme requires vendor CSS and view templates to compile).
+   - Stage 3 (`production`): `php:8.4-fpm-alpine` + nginx + supervisor. Copies compiled assets from stage 2 and vendor from stage 1. Entrypoint is `/usr/local/bin/entrypoint.sh`, CMD is `supervisord -c /etc/supervisor/conf.d/supervisord.conf`. Exposes port 80.
 
-Three stages, each isolated:
+Runtime configs live under `docker/production/`: `nginx.conf`, `php.ini`, `supervisord.conf`, `entrypoint.sh`.
 
-1. **`composer-builder`** (`composer:2`): installs only production deps (`--no-dev --no-scripts --optimize-autoloader --ignore-platform-reqs`) into `/app/vendor`.
-2. **`frontend-builder`** (`node:22-alpine`): runs `npm ci`, then `npm run build`. It copies `vendor` from stage 1 because Filament's custom theme requires vendor CSS and view templates during the Vite build.
-3. **`production`** (`php:8.4-fpm-alpine`): final runtime with Nginx + Supervisor + PHP-FPM. Copies app source, vendor assets, and compiled `public/build` from prior stages. Exposes port 80, entrypoint runs `supervisord`.
+### Docker Compose
+- `docker-compose.yml` — development stack: builds the local `Dockerfile`, mounts source code as a volume, maps host UID/GID for writable storage/cache, runs MariaDB 11 on port 3308, healthchecks DB before starting app.
+- `docker-compose.prod.yml` — production stack: pulls prebuilt image `${IMAGE_NAME:-ghcr.io/dikksap/laravel_rsvhelmet:latest}`, sets all required env vars (`APP_KEY`, `DB_PASSWORD`, etc.), persists `storage/app/public` and `storage/logs` as named volumes, connects app and db over a bridge network `rsv_network`.
 
-PHP extensions installed in all relevant stages: `pdo_mysql`, `bcmath`, `gd`, `intl`, `zip`, `opcache`, `pcntl`.
+### Deployment Script
+`deploy.sh` is a manual deployment helper that:
+1. Requires `.env` to exist.
+2. Runs `docker compose -f docker-compose.prod.yml pull app`.
+3. Starts containers with `up -d --remove-orphans`.
+4. Waits 5 seconds, then caches config/routes/views and runs `storage:link`.
 
-### Compose stacks
+### CI/CD (GitHub Actions)
+`.github/workflows/ci-cd.yml` defines three jobs:
 
-- **Dev** (`docker-compose.yml`): mounts the working tree as a volume so code changes are live; binds `8001:8000`.
-- **Prod** (`docker-compose.prod.yml`): pulls a prebuilt image from GHCR; persists `storage/app/public` and `storage/logs` via named volumes; sets `SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=database`.
+1. **test** (runs on push/PR/dispatch):
+   - Sets up PHP 8.4 and Node.js 22.
+   - Caches Composer deps keyed on `composer.lock`.
+   - Runs `composer install`, `npm ci`, `npm run build`.
+   - Enforces code style via `vendor/bin/pint --test` (fails the job if style is off).
+   - Generates `.env` + `APP_KEY`, then runs `php artisan test --compact` against SQLite in-memory (`DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`).
 
-### GitHub Actions CI/CD
+2. **build-and-push** (only on non-PR pushes):
+   - Uses `docker/setup-buildx-action@v3`.
+   - Logs in to GHCR via `docker/login-action@v3`.
+   - Tags images as `latest` (master only), short SHA, and tag ref.
+   - Builds `Dockerfile.prod` with GitHub Actions cache (`type=gha`).
 
-Triggered on push/PR to `master` and on tags matching `v*.*.*`.
+3. **deploy** (only on `refs/heads/master`):
+   - Conditionally gated by presence of `secrets.SSH_HOST`.
+   - SSHes into the server (`appleboy/ssh-action@v1.2.0`) and runs `docker compose -f docker-compose.prod.yml pull app && up -d --remove-orphans`, followed by `config:cache`, `route:cache`, `view:cache`.
 
-- **`test` job** (runs on every PR/push):
-  - Sets up PHP 8.4 + Node.js 22.
-  - Caches Composer deps keyed by `composer.lock`.
-  - Runs `composer install`, `npm ci`, `npm run build`.
-  - Enforces style via `vendor/bin/pint --test`.
-  - Generates `.env` + key, then runs `php artisan test --compact` against in-memory SQLite.
+## Architecture & Conventions
 
-- **`build-and-push` job** (only non-PR pushes):
-  - Builds `Dockerfile.prod` with `docker/build-push-action@v6`.
-  - Tags: `latest` (only on `refs/heads/master`), short SHA, and tag ref.
-  - Uses GHCR cache (`type=gha`).
+- Multi-stage Docker separates dependency installation, frontend asset compilation, and runtime — keeping the final image free of node/composer toolchains.
+- Production runtime is FPM + Nginx + Supervisor (not `artisan serve`); development uses CLI + `artisan serve`.
+- Frontend assets are built by Vite during the Docker build and baked into the image; there is no runtime asset rebuild step.
+- Tests run against an in-memory SQLite database, so no external DB is needed in CI.
+- Image tagging follows a triad: `latest` on master, SHA-based tags per commit, and tag-ref tags for versioned releases.
+- Auto-deploy is SSH-driven to a fixed path `/opt/web/RSV_Helmet_Laravel` on the remote host.
+- Environment variables are centralized through `docker-compose.prod.yml` with defaults and explicit `:?` error messages for mandatory secrets (`APP_KEY`, `DB_PASSWORD`).
 
-- **`deploy` job** (only on `refs/heads/master`, non-PR):
-  - Conditionally enabled if `secrets.SSH_HOST` exists.
-  - SSHes into the remote server, logs into GHCR, pulls the new image via `docker compose -f docker-compose.prod.yml pull app`, restarts containers, then runs `config:cache`, `route:cache`, `view:cache` inside the app container.
+## Constraints Enforced by the Build
 
-### Manual Deployment
-
-`deploy.sh` mirrors the CI deploy sequence: validates `.env` exists, pulls the image, starts containers, waits 5 seconds, then caches config/routes/views and creates the storage symlink.
-
-## Conventions and Constraints
-
-- **PHP version**: `^8.3` in `composer.json` and `php:8.4-*` in Dockerfiles; CI uses `shivammathur/setup-php@v2` with PHP 8.4.
-- **Node version**: `22` in CI (`actions/setup-node@v4`) and `node:22-alpine` in the prod builder stage.
-- **Frontend toolchain**: Vite 8 + Tailwind CSS v4 via `@tailwindcss/vite`; inputs are explicitly declared in `vite.config.js`.
-- **Filament integration**: The prod builder copies `vendor` from the Composer stage before running `npm run build` because Filament's custom theme needs vendor CSS and views at build time (commented in `Dockerfile.prod`).
-- **Composer script hooks**:
-  - `post-autoload-dump` runs `artisan package:discover` and `artisan filament:upgrade`.
-  - `post-update-cmd` publishes Laravel assets.
-  - `post-root-package-install` copies `.env.example` to `.env`.
-  - `post-create-project-cmd` generates the app key and runs migrations gracefully.
-- **Testing**: PHPUnit 12 with two suites (`Unit`, `Feature`); tests use an in-memory SQLite database (`DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`) both locally and in CI.
-- **Code quality**: Laravel Pint is enforced in CI via `vendor/bin/pint --test`.
-- **Image registry**: GitHub Container Registry (`ghcr.io/dikksap/laravel_rsvhelmet`), authenticated via `github.actor` + `secrets.GITHUB_TOKEN`.
-- **Tagging policy**: `latest` is only applied when pushing directly to `refs/heads/master`; other builds get short SHA and tag refs.
-- **Production runtime**: Nginx + Supervisor + PHP-FPM; Nginx worker runs as `www-data` and `/var/lib/nginx/tmp/client_body` is created and chowned to `www-data` to avoid permission errors (documented in a comment in `Dockerfile.prod`).
-- **Database**: MariaDB 11 with `utf8mb4_unicode_ci` collation and `+07:00` server timezone in production compose.
-- **Environment variables**: Production compose requires `APP_KEY`, `DB_PASSWORD`, and `EXTERNAL_BARANG_API_URL`; missing required vars cause compose to fail (enforced by `${VAR:?message}` syntax).
-- **Deployment target path**: CI SSH deploy assumes the remote directory `/opt/web/RSV_Helmet_Laravel` and uses `docker-compose.prod.yml` there.
+- PHP version must be ≥ 8.3 (enforced by `composer.json` `require.php`).
+- Code style must pass `pint --test` or CI fails (enforced in `.github/workflows/ci-cd.yml`).
+- A `.env` file is required before running `deploy.sh` (script exits with error if missing).
+- Production container requires `APP_KEY`, `DB_PASSWORD`, and `SSH_HOST` (for CI deploy) to be set — missing values abort at runtime or CI step respectively.
+- Database migrations are expected to run inside the container (via `RUN_MIGRATIONS` env var consumed by the entrypoint); the compose prod file defaults it to `true`.
+- Frontend build depends on Filament vendor assets being present (`COPY --from=composer-builder /app/vendor ./vendor` in the frontend stage), so Composer install must precede the Vite build.

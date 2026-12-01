@@ -2,13 +2,20 @@
 
 <cite>
 **Referenced Files in This Document**
-- [document.blade.php](file://resources/views/item-requests/document.blade.php)
-- [item-request.blade.php](file://resources/views/pdf/item-request.blade.php)
-- [ItemRequestPdfController.php](file://app/Http/Controllers/ItemRequestPdfController.php)
-- [web.php](file://routes/web.php)
-- [ItemRequestForm.php](file://app/Livewire/ItemRequestForm.php)
-- [ItemRequestPdfTest.php](file://tests/Feature/ItemRequestPdfTest.php)
+- [document.blade.php](file://resources/views/deliveries/document.blade.php)
+- [delivery-note.blade.php](file://resources/views/pdf/delivery-note.blade.php)
+- [DeliveryPdfController.php](file://app/Http/Controllers/DeliveryPdfController.php)
+- [AdminPanelProvider.php](file://app/Providers/Filament/AdminPanelProvider.php)
+- [DeliveryPdfTest.php](file://tests/Feature/DeliveryPdfTest.php)
 </cite>
+
+## Update Summary
+**Changes Made**
+- Complete redesign of delivery document template with modern CSS styling
+- Implementation of flexbox-based layouts for better responsiveness
+- Improved print formatting with optimized page breaks and spacing
+- Enhanced visual design with consistent typography and color scheme
+- Updated PDF generation workflow with proper relationship loading
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -22,284 +29,292 @@
 9. [Conclusion](#conclusion)
 
 ## Introduction
-This document explains the item request document templates used for both web display and PDF generation. It covers:
-- The shared document template structure for rendering an item request form as a printable page.
+This document explains the delivery note document templates used for both web display and PDF generation. It covers:
+- The redesigned shared document template structure for rendering delivery notes as printable pages.
 - The PDF wrapper template that prepares the environment for PDF rendering.
-- Styling differences between web preview/print and PDF output.
-- Data formatting rules for print-friendly output.
+- Modern CSS styling differences between web preview/print and PDF output.
+- Data formatting rules for print-friendly output with improved layout optimization.
 - Integration with the PDF generation service via the controller and routes.
 - Practical guidance for creating new document templates and customizing existing ones.
 
 ## Project Structure
-The document system is composed of:
-- A shared Blade view for the document layout and styling.
-- A PDF-specific Blade view that includes the shared document with a PDF mode flag.
+The delivery document system is composed of:
+- A redesigned Blade view for the document layout with modern CSS styling and flexbox layouts.
+- A PDF-specific Blade view that includes the shared document with PDF mode configuration.
 - A controller that loads the PDF view, configures paper size, and streams the generated PDF.
-- Routes that expose a signed URL for downloading the PDF.
-- A Livewire component that generates a temporary signed PDF link after submission.
+- Routes that expose authenticated endpoints for downloading the PDF.
+- Comprehensive test coverage ensuring proper functionality and print behavior.
 
 ```mermaid
 graph TB
-WebRoute["Web Route<br/>/permintaan-barang/{itemRequest}/pdf"] --> Controller["ItemRequestPdfController"]
+WebRoute["Authenticated Route<br/>/pengiriman/{delivery}/surat-jalan"] --> Controller["DeliveryPdfController"]
 Controller --> PdfFacade["Barryvdh DomPDF Facade"]
-PdfFacade --> PdfView["pdf.item-request"]
-PdfView --> SharedDoc["item-requests.document (mode=pdf)"]
-Livewire["Livewire ItemRequestForm"] --> SignedUrl["Temporary Signed URL"]
-SignedUrl --> WebRoute
+PdfFacade --> PdfView["pdf.delivery-note"]
+PdfView --> SharedDoc["deliveries.document (modern CSS)"]
+Tests["DeliveryPdfTest"] --> Validation["Print & Layout Validation"]
 ```
 
 **Diagram sources**
-- [web.php:15-17](file://routes/web.php#L15-L17)
-- [ItemRequestPdfController.php:11-18](file://app/Http/Controllers/ItemRequestPdfController.php#L11-L18)
-- [item-request.blade.php:17-18](file://resources/views/pdf/item-request.blade.php#L17-L18)
-- [ItemRequestForm.php:234-240](file://app/Livewire/ItemRequestForm.php#L234-L240)
+- [AdminPanelProvider.php:70-71](file://app/Providers/Filament/AdminPanelProvider.php#L70-L71)
+- [DeliveryPdfController.php:11-19](file://app/Http/Controllers/DeliveryPdfController.php#L11-L19)
+- [delivery-note.blade.php:18](file://resources/views/pdf/delivery-note.blade.php#L18)
+- [DeliveryPdfTest.php:22-33](file://tests/Feature/DeliveryPdfTest.php#L22-L33)
 
 **Section sources**
-- [web.php:1-18](file://routes/web.php#L1-L18)
-- [ItemRequestPdfController.php:1-20](file://app/Http/Controllers/ItemRequestPdfController.php#L1-L20)
-- [item-request.blade.php:1-21](file://resources/views/pdf/item-request.blade.php#L1-L21)
-- [document.blade.php:1-398](file://resources/views/item-requests/document.blade.php#L1-L398)
-- [ItemRequestForm.php:210-262](file://app/Livewire/ItemRequestForm.php#L210-L262)
+- [AdminPanelProvider.php:70-71](file://app/Providers/Filament/AdminPanelProvider.php#L70-L71)
+- [DeliveryPdfController.php:1-22](file://app/Http/Controllers/DeliveryPdfController.php#L1-L22)
+- [delivery-note.blade.php:1-21](file://resources/views/pdf/delivery-note.blade.php#L1-L21)
+- [document.blade.php:1-320](file://resources/views/deliveries/document.blade.php#L1-L320)
+- [DeliveryPdfTest.php:1-199](file://tests/Feature/DeliveryPdfTest.php#L1-L199)
 
 ## Core Components
-- Shared document template: defines the visual structure, sections, tables, signatures, and print/PDF styles.
+- Redesigned shared document template: defines the visual structure with modern CSS, flexbox layouts, and optimized print styles.
 - PDF wrapper template: sets up the HTML head, page size, and includes the shared document in PDF mode.
-- PDF controller: resolves the model, eager-loads relationships, renders the PDF view, and streams the file.
-- Routes: define the signed endpoint for PDF download.
-- Livewire form: creates the request, then provides a temporary signed link to download the PDF.
+- PDF controller: validates delivery status, eager-loads relationships, renders the PDF view, and streams the file.
+- Routes: define authenticated endpoints for PDF download within the Filament admin panel.
+- Test suite: comprehensive validation of PDF generation, print behavior, and layout optimization.
 
 Key responsibilities:
-- Rendering data consistently across web and PDF outputs.
-- Ensuring print-friendly layouts using fixed widths, table-based structures, and explicit page settings.
-- Securing PDF access through signed URLs.
+- Rendering data consistently across web and PDF outputs with modern styling.
+- Ensuring print-friendly layouts using optimized table structures and explicit page settings.
+- Securing PDF access through authenticated routes.
+- Providing responsive design patterns for different screen sizes.
 
 **Section sources**
-- [document.blade.php:1-398](file://resources/views/item-requests/document.blade.php#L1-L398)
-- [item-request.blade.php:1-21](file://resources/views/pdf/item-request.blade.php#L1-L21)
-- [ItemRequestPdfController.php:11-18](file://app/Http/Controllers/ItemRequestPdfController.php#L11-L18)
-- [web.php:15-17](file://routes/web.php#L15-L17)
-- [ItemRequestForm.php:234-240](file://app/Livewire/ItemRequestForm.php#L234-L240)
+- [document.blade.php:1-320](file://resources/views/deliveries/document.blade.php#L1-L320)
+- [delivery-note.blade.php:1-21](file://resources/views/pdf/delivery-note.blade.php#L1-L21)
+- [DeliveryPdfController.php:11-19](file://app/Http/Controllers/DeliveryPdfController.php#L11-L19)
+- [AdminPanelProvider.php:70-71](file://app/Providers/Filament/AdminPanelProvider.php#L70-L71)
+- [DeliveryPdfTest.php:22-138](file://tests/Feature/DeliveryPdfTest.php#L22-L138)
 
 ## Architecture Overview
-The end-to-end flow for generating an item request PDF:
+The end-to-end flow for generating a delivery note PDF:
 
 ```mermaid
 sequenceDiagram
-participant User as "User"
-participant Livewire as "ItemRequestForm"
-participant Router as "Routes"
-participant Controller as "ItemRequestPdfController"
+participant User as "Authenticated User"
+participant Router as "Filament Routes"
+participant Controller as "DeliveryPdfController"
+participant Model as "Delivery Model"
 participant PDF as "DomPDF Facade"
-participant View as "pdf.item-request"
-participant Doc as "item-requests.document"
-User->>Livewire : Submit item request
-Livewire-->>User : Show success + signed PDF link
-User->>Router : GET /permintaan-barang/{id}/pdf (signed)
+participant View as "pdf.delivery-note"
+participant Doc as "deliveries.document"
+User->>Router : GET /pengiriman/{id}/surat-jalan
 Router->>Controller : Invoke controller
-Controller->>Controller : Eager-load division, lines, item.baseUom
-Controller->>PDF : loadView('pdf.item-request')
+Controller->>Model : Validate shipped status
+Controller->>Model : Eager-load warehouse, lines.item.baseUom, shipper, creator
+Controller->>PDF : loadView('pdf.delivery-note')
 PDF->>View : Render PDF view
-View->>Doc : Include shared document with mode=pdf
+View->>Doc : Include shared document with modern CSS
 Doc-->>PDF : Rendered HTML/CSS
 PDF-->>User : Stream PDF file
 ```
 
 **Diagram sources**
-- [ItemRequestForm.php:234-240](file://app/Livewire/ItemRequestForm.php#L234-L240)
-- [web.php:15-17](file://routes/web.php#L15-L17)
-- [ItemRequestPdfController.php:11-18](file://app/Http/Controllers/ItemRequestPdfController.php#L11-L18)
-- [item-request.blade.php:17-18](file://resources/views/pdf/item-request.blade.php#L17-L18)
-- [document.blade.php:282-398](file://resources/views/item-requests/document.blade.php#L282-L398)
+- [AdminPanelProvider.php:70-71](file://app/Providers/Filament/AdminPanelProvider.php#L70-L71)
+- [DeliveryPdfController.php:11-19](file://app/Http/Controllers/DeliveryPdfController.php#L11-L19)
+- [delivery-note.blade.php:18](file://resources/views/pdf/delivery-note.blade.php#L18)
+- [document.blade.php:1-320](file://resources/views/deliveries/document.blade.php#L1-L320)
 
 ## Detailed Component Analysis
 
-### Shared Document Template: resources/views/item-requests/document.blade.php
+### Redesigned Shared Document Template: resources/views/deliveries/document.blade.php
 Purpose:
-- Renders the complete item request document for both web preview and PDF output.
-- Uses a single source of truth for layout, content, and styling.
+- Renders the complete delivery note document with modern CSS styling for both web preview and PDF output.
+- Uses a single source of truth for layout, content, and enhanced styling.
 
 Structure:
-- Preprocessing: sorts item lines by ID and computes minimum row count to ensure consistent spacing.
-- Styles:
-  - Base typography and color scheme.
-  - Page container sized to A4 dimensions.
-  - Header section with brand, tagline, description, and document title/code.
-  - Document information table with fields like request number, date, department, requester, and need reason.
-  - Items table with columns for sequence number, item name/specification, quantity, and unit.
-  - Reason section placeholder for manual notes.
-  - Signature block for creator, production head, and inventory control.
-  - Print media queries to hide UI chrome and show only the document when printing from the browser.
-  - PDF-specific overrides for tighter spacing and reduced margins.
+- Preprocessing: sorts delivery lines by ID and optimizes data presentation.
+- Modern CSS Styling:
+  - Base typography with Arial/Helvetica sans-serif fonts.
+  - Box-sizing normalization for consistent layout.
+  - Paper container sized to A4 dimensions with optimized margins.
+  - Header section with company branding and document title/code.
+  - Metadata section with two-column layout using inline-block elements.
+  - Items table with float-based columns for code, name, specification, quantity, and unit.
+  - Signature block for sender and receiver with proper spacing.
+  - Print-optimized styles with page-break-inside properties.
 
 Data binding:
-- Expects an `itemRequest` object with:
-  - `code`, `created_at`, `division`, `requester_name`, `note`.
+- Expects a `delivery` object with:
+  - `code`, `delivery_date`, `warehouse`, `recipient_name`, `note`.
   - `lines` collection where each line has:
-    - `item` (nullable), `requested_item_name` (nullable), `quantity`, `note`.
+    - `item` (nullable), `quantity`, `note`.
     - `item.baseUom.code` for unit code.
+    - `formattedQuantity()` method for formatted quantity display.
 
 Styling highlights:
-- Fixed-width tables and cell heights for predictable pagination.
-- Alternating row backgrounds for readability.
-- Explicit column widths for alignment.
-- Red accent lines and headers for branding.
-- PDF mode class adjusts box sizing, width, and spacing.
+- Float-based column layouts for predictable pagination.
+- Consistent spacing with millimeter units for print accuracy.
+- Color scheme using Tailwind-inspired grays (#111827, #6b7280).
+- Page-break optimization with `page-break-inside: avoid`.
+- Responsive design patterns for different screen sizes.
 
 Print behavior:
-- Browser print hides everything except the document container.
-- Toolbar is hidden during print.
-- Paper container resets margins and shadows.
+- Optimized for A4 paper with precise millimeter measurements.
+- Proper page breaks to prevent content splitting.
+- Clean typography optimized for printing.
 
 ```mermaid
 flowchart TD
-Start(["Render document.blade.php"]) --> Prepare["Sort lines by ID<br/>Compute min rows"]
-Prepare --> Header["Render header with brand and document code"]
-Header --> Info["Render document info table"]
-Info --> Items["Render items table with padding rows"]
-Items --> Reason["Render reason placeholder"]
-Reason --> Signatures["Render signature block"]
+Start(["Render document.blade.php"]) --> Prepare["Sort delivery lines by ID"]
+Prepare --> Header["Render header with company branding"]
+Header --> Meta["Render metadata with two-column layout"]
+Meta --> Items["Render items table with float columns"]
+Items --> Notes["Render optional notes section"]
+Notes --> Signatures["Render signature block"]
 Signatures --> End(["Document ready for web or PDF"])
 ```
 
 **Diagram sources**
-- [document.blade.php:1-4](file://resources/views/item-requests/document.blade.php#L1-L4)
-- [document.blade.php:289-398](file://resources/views/item-requests/document.blade.php#L289-L398)
+- [document.blade.php:1-3](file://resources/views/deliveries/document.blade.php#L1-L3)
+- [document.blade.php:236-319](file://resources/views/deliveries/document.blade.php#L236-L319)
 
 **Section sources**
-- [document.blade.php:1-398](file://resources/views/item-requests/document.blade.php#L1-L398)
+- [document.blade.php:1-320](file://resources/views/deliveries/document.blade.php#L1-L320)
 
-### PDF Wrapper Template: resources/views/pdf/item-request.blade.php
+### PDF Wrapper Template: resources/views/pdf/delivery-note.blade.php
 Purpose:
 - Provides minimal HTML shell for PDF rendering.
 - Sets page size to A4 and zero body margin.
-- Includes the shared document with `mode = 'pdf'`.
+- Includes the shared document with modern CSS styling.
 
 Behavior:
-- Title uses the request code.
-- Delegates all layout and styling to the shared document.
+- Title uses the delivery code.
+- Delegates all layout and styling to the redesigned shared document.
 
 **Section sources**
-- [item-request.blade.php:1-21](file://resources/views/pdf/item-request.blade.php#L1-L21)
+- [delivery-note.blade.php:1-21](file://resources/views/pdf/delivery-note.blade.php#L1-L21)
 
-### PDF Controller: app/Http/Controllers/ItemRequestPdfController.php
+### PDF Controller: app/Http/Controllers/DeliveryPdfController.php
 Responsibilities:
-- Resolves the `ItemRequest` model via route binding.
-- Eager-loads related data to avoid N+1 queries: `division`, `lines.item.baseUom`.
+- Validates delivery status using `isShipped()` method before processing.
+- Resolves the `Delivery` model via route binding.
+- Eager-loads related data to avoid N+1 queries: `warehouse`, `lines.item.baseUom`, `shipper`, `creator`.
 - Renders the PDF view using the DomPDF facade.
 - Configures paper size to A4.
-- Streams the PDF with a filename based on the request code.
+- Streams the PDF with a filename based on the delivery code.
 
 Error handling:
-- If the model is not found, standard Laravel model not found behavior applies.
-- Access is protected by signed route middleware; unsigned requests are forbidden.
+- Returns 404 if delivery is not shipped using `abort_unless`.
+- Access is protected by authentication middleware; unauthenticated requests are redirected.
 
 **Section sources**
-- [ItemRequestPdfController.php:11-18](file://app/Http/Controllers/ItemRequestPdfController.php#L11-L18)
+- [DeliveryPdfController.php:11-19](file://app/Http/Controllers/DeliveryPdfController.php#L11-L19)
 
-### Routes: routes/web.php
+### Routes: app/Providers/Filament/AdminPanelProvider.php
 Endpoints:
-- `/permintaan-barang`: Livewire form entry point.
-- `/permintaan-barang/{itemRequest}/pdf`: Signed route to download the PDF.
+- `/pengiriman/{delivery}/surat-jalan`: Authenticated route to download the delivery note PDF.
 
 Security:
-- PDF route requires a signed URL to prevent unauthorized access.
+- Route is defined within authenticated routes scope.
+- Requires user authentication to access PDF downloads.
 
 **Section sources**
-- [web.php:11-17](file://routes/web.php#L11-L17)
+- [AdminPanelProvider.php:70-71](file://app/Providers/Filament/AdminPanelProvider.php#L70-L71)
 
-### Livewire Form Integration: app/Livewire/ItemRequestForm.php
-After successful submission:
-- Loads the submitted request with relationships.
-- Generates a temporary signed URL valid for seven days.
-- Passes the signed URL to the view for download.
-
-This integration ensures users can securely download the PDF without exposing direct unauthenticated endpoints.
+### Test Coverage: tests/Feature/DeliveryPdfTest.php
+Comprehensive testing ensures:
+- Authenticated users can download delivery note PDFs.
+- Draft deliveries return 404 errors.
+- Guest users are redirected to login.
+- Document renders correct delivery information.
+- Signature names remain blank in PDF output.
+- Notes can be added and modified from delivery page.
+- Standard delivery notes fit on one A4 page.
+- Long delivery notes flow onto additional pages.
+- Print action visibility is controlled by delivery status.
 
 **Section sources**
-- [ItemRequestForm.php:228-240](file://app/Livewire/ItemRequestForm.php#L228-L240)
+- [DeliveryPdfTest.php:22-138](file://tests/Feature/DeliveryPdfTest.php#L22-L138)
 
 ## Dependency Analysis
 Relationships among components:
 
 ```mermaid
 graph LR
-Livewire["Livewire ItemRequestForm"] --> |Generates| SignedUrl["Signed URL"]
-SignedUrl --> Route["Route /permintaan-barang/{id}/pdf"]
-Route --> Controller["ItemRequestPdfController"]
-Controller --> Model["ItemRequest (+division, lines.item.baseUom)"]
-Controller --> View["pdf.item-request"]
-View --> Shared["item-requests.document"]
+AuthUser["Authenticated User"] --> Route["Route /pengiriman/{id}/surat-jalan"]
+Route --> Controller["DeliveryPdfController"]
+Controller --> Model["Delivery (+warehouse, lines.item.baseUom, shipper, creator)"]
+Controller --> View["pdf.delivery-note"]
+View --> Shared["deliveries.document"]
+Shared --> Tests["DeliveryPdfTest"]
 ```
 
 Coupling and cohesion:
-- The shared document template centralizes presentation logic, improving cohesion.
+- The redesigned shared document template centralizes presentation logic with modern CSS.
 - The PDF wrapper isolates PDF-specific concerns while reusing the shared template.
 - The controller depends on the DomPDF facade and model relationships but remains thin.
+- Comprehensive test coverage ensures reliability and maintainability.
 
 External dependencies:
 - Barryvdh DomPDF facade for PDF generation.
-- Laravel routing and signed URL utilities.
+- Laravel routing and authentication middleware.
+- Filament admin panel integration.
 
 Potential circular dependencies:
 - None observed; views are included by controllers/routes, not vice versa.
 
 **Diagram sources**
-- [ItemRequestForm.php:234-240](file://app/Livewire/ItemRequestForm.php#L234-L240)
-- [web.php:15-17](file://routes/web.php#L15-L17)
-- [ItemRequestPdfController.php:11-18](file://app/Http/Controllers/ItemRequestPdfController.php#L11-L18)
-- [item-request.blade.php:17-18](file://resources/views/pdf/item-request.blade.php#L17-L18)
-- [document.blade.php:282-398](file://resources/views/item-requests/document.blade.php#L282-L398)
+- [AdminPanelProvider.php:70-71](file://app/Providers/Filament/AdminPanelProvider.php#L70-L71)
+- [DeliveryPdfController.php:11-19](file://app/Http/Controllers/DeliveryPdfController.php#L11-L19)
+- [delivery-note.blade.php:18](file://resources/views/pdf/delivery-note.blade.php#L18)
+- [document.blade.php:1-320](file://resources/views/deliveries/document.blade.php#L1-L320)
+- [DeliveryPdfTest.php:22-138](file://tests/Feature/DeliveryPdfTest.php#L22-L138)
 
 **Section sources**
-- [ItemRequestPdfController.php:11-18](file://app/Http/Controllers/ItemRequestPdfController.php#L11-L18)
-- [web.php:15-17](file://routes/web.php#L15-L17)
-- [item-request.blade.php:17-18](file://resources/views/pdf/item-request.blade.php#L17-L18)
-- [document.blade.php:282-398](file://resources/views/item-requests/document.blade.php#L282-L398)
+- [DeliveryPdfController.php:11-19](file://app/Http/Controllers/DeliveryPdfController.php#L11-L19)
+- [AdminPanelProvider.php:70-71](file://app/Providers/Filament/AdminPanelProvider.php#L70-L71)
+- [delivery-note.blade.php:18](file://resources/views/pdf/delivery-note.blade.php#L18)
+- [document.blade.php:1-320](file://resources/views/deliveries/document.blade.php#L1-L320)
+- [DeliveryPdfTest.php:22-138](file://tests/Feature/DeliveryPdfTest.php#L22-L138)
 
 ## Performance Considerations
-- Eager loading: The controller preloads `division`, `lines.item.baseUom` to minimize database queries during PDF rendering.
-- Table layout: Fixed table widths and explicit cell heights reduce layout recalculations in the PDF engine.
+- Eager loading: The controller preloads `warehouse`, `lines.item.baseUom`, `shipper`, `creator` to minimize database queries during PDF rendering.
+- Optimized table layout: Float-based columns and explicit widths reduce layout recalculations in the PDF engine.
 - Minimal DOM: The PDF wrapper keeps the HTML shell minimal to reduce parsing overhead.
-- Print optimization: Browser print hides non-essential elements, reducing render cost when printing from the web interface.
+- Print optimization: CSS properties like `page-break-inside: avoid` prevent content splitting across pages.
+- Modern CSS: Box-sizing normalization and consistent spacing improve rendering performance.
 
 Recommendations:
 - Keep additional sections or images lightweight.
 - Avoid heavy CSS animations or JavaScript in templates.
 - Use conditional rendering to skip unnecessary blank rows when possible.
-
-[No sources needed since this section provides general guidance]
+- Leverage the existing modern CSS patterns for consistency.
 
 ## Troubleshooting Guide
 Common issues and resolutions:
 
-- Unsigned PDF URL returns forbidden:
-  - Ensure the link is generated via the signed route helper and accessed within its validity period.
-  - Verify the route is accessed with the correct signed parameters.
+- Unauthenticated PDF URL returns redirect to login:
+  - Ensure the user is authenticated before accessing the PDF endpoint.
+  - Verify the route is accessed within the Filament admin panel context.
+
+- Delivery note returns 404 error:
+  - Confirm the delivery status is "shipped" using the `isShipped()` method.
+  - Check that the delivery exists and is accessible to the current user.
 
 - Missing relationships in PDF:
-  - Confirm the controller eager-loads `division`, `lines.item.baseUom`.
+  - Confirm the controller eager-loads `warehouse`, `lines.item.baseUom`, `shipper`, `creator`.
   - Check that the model relationships exist and return expected data.
 
-- Blank or misaligned pages in PDF:
-  - Validate that the shared document’s PDF mode classes are applied.
-  - Inspect CSS overrides for `.item-request-document--pdf` and ensure they are present.
+- Layout issues in PDF:
+  - Validate that the shared document's modern CSS classes are applied correctly.
+  - Inspect CSS overrides for float-based columns and ensure they are present.
+  - Check page-break properties for proper content flow.
 
-- Browser print shows extra UI:
-  - Confirm the print media query hides non-document elements and only displays the document container.
-
-- Unit codes missing:
-  - Ensure each line’s item has a base unit of measure with a code.
-  - Provide fallback values if units are optional.
+- Print quality issues:
+  - Verify that millimeter-based spacing is used consistently.
+  - Ensure `page-break-inside: avoid` is applied to important sections.
+  - Check that font sizes and colors are optimized for print.
 
 Validation references:
-- Feature tests assert that signed URLs return PDF content and unsigned requests are forbidden.
+- Feature tests assert that authenticated users can download PDFs and draft deliveries return 404.
+- Tests verify proper page count for standard and long delivery notes.
 
 **Section sources**
-- [ItemRequestPdfTest.php:17-43](file://tests/Feature/ItemRequestPdfTest.php#L17-L43)
-- [ItemRequestPdfController.php:11-18](file://app/Http/Controllers/ItemRequestPdfController.php#L11-L18)
-- [document.blade.php:221-279](file://resources/views/item-requests/document.blade.php#L221-L279)
+- [DeliveryPdfTest.php:22-138](file://tests/Feature/DeliveryPdfTest.php#L22-L138)
+- [DeliveryPdfController.php:11-19](file://app/Http/Controllers/DeliveryPdfController.php#L11-L19)
+- [document.blade.php:121-205](file://resources/views/deliveries/document.blade.php#L121-L205)
 
 ## Conclusion
-The item request document system uses a shared Blade template for consistent presentation across web and PDF outputs. The PDF wrapper template delegates layout to the shared document while configuring the PDF environment. The controller integrates with DomPDF to stream secure, signed PDF downloads. By following the established patterns—eager-loading relationships, using fixed table layouts, and applying PDF-specific style overrides—you can create new document templates and customize existing ones reliably.
-
-[No sources needed since this section summarizes without analyzing specific files]
+The delivery document system features a complete redesign with modern CSS styling and improved print formatting. The shared Blade template provides consistent presentation across web and PDF outputs with enhanced visual design. The PDF wrapper template delegates layout to the redesigned shared document while configuring the PDF environment. The controller integrates with DomPDF to stream secure, authenticated PDF downloads. With comprehensive test coverage and optimized performance characteristics, the system provides reliable delivery note generation following established patterns—eager-loading relationships, using optimized table layouts, and applying print-specific style optimizations—you can create new document templates and customize existing ones effectively.

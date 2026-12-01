@@ -10,73 +10,73 @@ source_files:
     - package.json
     - package-lock.json
     - .npmrc
-    - vite.config.js
+    - .gitignore
+    - .dockerignore
 ---
 
 ## Systems Used
 
-This Laravel/Filament application manages dependencies through two independent package managers:
+This Laravel + Filament application manages dependencies through two independent package managers:
 
 - **PHP**: Composer (`composer.json` + `composer.lock`) for PHP packages.
-- **JavaScript/Build tools**: npm (`package.json` + `package-lock.json`) for Vite, Tailwind CSS, and related tooling.
+- **JavaScript/Build**: npm (`package.json` + `package-lock.json`) for frontend tooling (Vite, Tailwind CSS 4, Laravel Vite plugin).
 
-There is no vendoring of third-party PHP code into the repository — all packages are resolved from Packagist at install time. Frontend assets (e.g., Filament's compiled JS/CSS) are published to `public/js/filament/`, `public/css/filament/`, and `public/fonts/filament/` as part of the build/publish pipeline rather than being committed as source.
+There is no vendoring of PHP sources into the repo — both `vendor/` and `node_modules/` are gitignored. Build artifacts under `public/build`, `public/js/filament`, `public/css/filament`, and `public/fonts/filament` are also ignored; they are regenerated at deploy time.
 
 ## Key Files
 
-- `composer.json` — PHP dependency manifest, scripts, autoload config, and Composer plugin policy.
-- `composer.lock` — pinned lockfile committed to version control.
-- `package.json` — Node.js dependency manifest (devDependencies only; runtime JS is provided by the Laravel/Vite stack).
-- `package-lock.json` — pinned lockfile committed to version control.
-- `.npmrc` — npm configuration enforcing `ignore-scripts=true` and `audit=true`.
-- `vite.config.js` — Vite build configuration used by both manifests.
-- `Dockerfile` / `Dockerfile.prod` — Docker images that run `composer install` and `npm ci` during image builds.
+- `composer.json` — declares runtime (`require`) and dev (`require-dev`) dependencies, PSR-4 autoload mappings, Composer scripts, and stability configuration.
+- `composer.lock` — pinned lockfile committed to the repository.
+- `package.json` — declares build-time JS dependencies and optional deps.
+- `package-lock.json` — pinned lockfile committed to the repository.
+- `.npmrc` — sets `ignore-scripts=true` and `audit=true` globally for npm installs.
+- `.gitignore` — excludes `vendor/`, `node_modules/`, and generated public assets.
+- `.dockerignore` — mirrors the exclusion of `vendor/` and `node_modules/` in container builds.
 
-## Architecture & Conventions
+## Architecture and Conventions
 
-### PHP Dependencies (Composer)
+### PHP Dependencies (`composer.json`)
 
-- **Version pinning via caret ranges**: All dependencies use `^` constraints (e.g., `laravel/framework ^13.17`, `filament/filament ^5.0`, `phpunit/phpunit ^12.5.12`), allowing compatible minor/patch updates while locking major versions.
-- **Lockfile committed**: `composer.lock` is tracked in git, ensuring deterministic installs across environments.
-- **PHP version gate**: `"php": "^8.3"` enforces the minimum PHP version at install time.
-- **Autoloading**: PSR-4 namespaces map `App\` → `app/`, `Database\Factories\` → `database/factories/`, `Database\Seeders\` → `database/seeders/`, and `Tests\` → `tests/` (autoload-dev).
-- **Plugin allowlist**: The `config.allow-plugins` section explicitly permits only `pestphp/pest-plugin` and `php-http/discovery`; any other Composer plugin must be added there before it can run.
-- **Stability policy**: `minimum-stability: stable` combined with `prefer-stable: true` prevents accidental installation of dev/unstable releases.
-- **Package sorting**: `sort-packages: true` keeps `composer.json` entries alphabetically ordered.
-- **Distribution preference**: `preferred-install: dist` tells Composer to prefer pre-built archives over source clones.
-- **Laravel integration hooks**:
-  - `post-autoload-dump` runs `artisan package:discover` and `artisan filament:upgrade` so Filament assets are refreshed after every `composer update`.
-  - `post-update-cmd` runs `artisan vendor:publish --tag=laravel-assets --force` to keep public assets in sync.
-  - `pre-package-uninstall` delegates to `Illuminate\Foundation\ComposerScripts::prePackageUninstall`.
-- **Bootstrapping scripts**:
-  - `setup` — full bootstrap: install deps, copy `.env.example`, generate key, migrate, then `npm install --ignore-scripts` and `npm run build`.
-  - `dev` — starts `artisan dev` with process timeout disabled.
-  - `test` — clears config cache then runs `artisan test`.
+- Runtime dependencies include `laravel/framework ^13.17`, `filament/filament ^5.0`, `barryvdh/laravel-dompdf ^3.1`, plus two custom Filament extensions: `fibtegis/filament-infinite-scroll ^2.0` and `mrpunyapal/filament-infinite-select ^0.2`.
+- Dev-only tooling includes `phpunit/phpunit ^12.5.12`, `mockery/mockery ^1.6`, `fakerphp/faker ^1.23`, `laravel/pint ^1.27`, `laravel/pail ^1.2.5`, `laravel/pao ^1.0.6`, and `laravel/boost ^2.10`.
+- PHP version is constrained to `^8.3`.
+- Stability policy: `minimum-stability: stable` with `prefer-stable: true` — only stable releases are accepted by default.
+- Autoloading follows PSR-4: `App\`, `Database\Factories\`, `Database\Seeders\`, and `Tests\` (dev).
+- Composer scripts automate lifecycle tasks:
+  - `setup`: runs `composer install`, copies `.env.example`, generates app key, runs migrations, then `npm install --ignore-scripts` and `npm run build`.
+  - `post-autoload-dump`: discovers packages and runs `filament:upgrade`.
+  - `post-update-cmd`: republishes Laravel assets.
+  - `post-root-package-install` / `post-create-project-cmd`: seed environment file, SQLite DB, and run migrations.
+  - `pre-package-uninstall`: calls `Illuminate\Foundation\ComposerScripts::prePackageUninstall`.
+- Plugin allowlist in `config.allow-plugins` explicitly permits only `pestphp/pest-plugin` and `php-http/discovery` — all other Composer plugins require explicit approval.
+- `optimize-autoloader: true` and `preferred-install: dist` are set.
+- No private repositories or authentication tokens are configured in `composer.json`; dependencies resolve from Packagist.
 
-### JavaScript Dependencies (npm)
+### JavaScript Dependencies (`package.json`)
 
-- **Dev-only dependencies**: All packages under `devDependencies` (`@tailwindcss/vite`, `concurrently`, `laravel-vite-plugin`, `tailwindcss`, `vite`). There are no runtime JS dependencies declared here; the app relies on Laravel's built-in frontend stack plus Filament's published assets.
-- **Optional dependency**: `@laravel/multiplex` is declared under `optionalDependencies`, meaning its absence does not block installation.
-- **Lockfile committed**: `package-lock.json` is tracked in git for reproducible builds.
-- **npm security posture** (`.npmrc`):
-  - `ignore-scripts=true` — blocks arbitrary postinstall/preinstall scripts from third-party packages.
-  - `audit=true` — enables automatic vulnerability auditing on install.
-- **Vite scripts**: `build` (`vite build`) and `dev` (`vite`) are the only entry points.
+- Only build/dev dependencies are declared: `vite ^8.0.0`, `tailwindcss ^4.0.0`, `@tailwindcss/vite ^4.0.0`, `laravel-vite-plugin ^3.1`, `concurrently ^10.0.3`.
+- `@laravel/multiplex ^0.4.1` is declared as an `optionalDependency`.
+- Scripts expose `build` (Vite production build) and `dev` (Vite dev server).
+- The project is marked `private: true` and uses ESM (`type: module`).
 
-### Private Registries
+### Lockfiles and Reproducibility
 
-No private registry or custom repository is configured in either `composer.json` or `.npmrc`. All packages resolve from the default Packagist and npm registries.
+Both `composer.lock` and `package-lock.json` are committed to the repository, pinning exact transitive dependency versions for reproducible builds across environments.
 
-### Containerized Builds
+### Private Registries / Authentication
 
-The Dockerfiles invoke `composer install` and `npm ci` (or equivalent) during image construction, relying on the committed lockfiles to produce identical artifacts across environments.
+No private registry is configured. There is no `repositories` section in `composer.json`, no `COMPOSER_AUTH` usage, and no `.npmrc` registry override beyond the defaults. All packages come from public registries (Packagist and the npm registry).
 
-## Constraints & Rules
+### CI Integration
 
-1. **Composer plugins require explicit approval** — enforced by `composer.json` `config.allow-plugins`; any new plugin must be added to the allowlist or installation will fail.
-2. **Only stable releases are allowed** — enforced by `minimum-stability: stable` + `prefer-stable: true` in `composer.json`.
-3. **PHP ≥ 8.3 is required** — enforced by the `php` constraint in `composer.json`.
-4. **Dependency trees must be deterministic** — both `composer.lock` and `package-lock.json` are committed, so CI and production builds should use `composer install` and `npm ci` respectively.
-5. **Third-party npm scripts are blocked** — enforced by `ignore-scripts=true` in `.npmrc`.
-6. **npm audit runs automatically** — enforced by `audit=true` in `.npmrc`.
-7. **Filament assets are auto-updated** — `post-autoload-dump` triggers `artisan filament:upgrade`, so adding/updating Filament packages automatically refreshes their published assets.
+The GitHub Actions workflow (`github/workflows/ci-cd.yml`) drives the dependency installation flow via the Composer `setup` script, which chains PHP and npm dependency resolution together.
+
+## Conventions and Constraints
+
+- **Lockfiles are committed**: `composer.lock` and `package-lock.json` are part of the repository, ensuring deterministic installs.
+- **Runtime vs. dev separation**: PHP dependencies are split between `require` and `require-dev`; JS dependencies are exclusively under `devDependencies` (no runtime JS). This is enforced by Composer/npm semantics.
+- **Plugin security**: Composer's `allow-plugins` config restricts execution to only `pestphp/pest-plugin` and `php-http/discovery`; any new Composer plugin must be explicitly whitelisted here.
+- **Stability gate**: `minimum-stability: stable` combined with `prefer-stable: true` prevents accidental installation of pre-release packages.
+- **Generated artifacts are ignored**: `vendor/`, `node_modules/`, `public/build`, `public/js/filament`, `public/css/filament`, `public/fonts/filament`, and `public/hot` are excluded from version control via `.gitignore`.
+- **npm audit enabled**: `.npmrc` sets `audit=true`, so `npm install` will report known vulnerabilities.
+- **Post-install hooks**: Package discovery and Filament asset publishing are wired into Composer's `post-autoload-dump` and `post-update-cmd` hooks, so adding/removing packages triggers automatic asset refresh.

@@ -123,12 +123,8 @@ class ItemRequestService
                     ]);
                 }
 
-                if ($approvedQuantity > (float) $line->quantity) {
-                    throw ValidationException::withMessages([
-                        'lines' => 'Jumlah yang disetujui untuk '.$this->lineLabel($line).' melebihi jumlah yang diminta.',
-                    ]);
-                }
-
+                // Jumlah yang disetujui boleh melebihi jumlah yang diminta; batasannya
+                // hanya ketersediaan stok gudang asal yang divalidasi saat transfer.
                 $approvedItems[] = [
                     'item_id' => $line->item_id,
                     'quantity' => $approvedQuantity,

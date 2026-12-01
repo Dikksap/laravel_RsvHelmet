@@ -1,6 +1,0 @@
-- Filament resources follow a consistent directory layout per entity: a `Resource.php` defining table/form/actions, a `Pages/` subdirectory with `List*`, `Create*`, `Edit*`, `View*` page classes, and an optional `RelationManagers/` subdirectory for related-record managers.
-- Business logic is extracted into dedicated service classes under `app/Services` (e.g. `ItemRequestService`, `BomExplosionService`, `StockMovementService`) and resolved via `app(Service::class)` inside resource actions rather than being implemented inline.
-- Table columns use `TextColumn::make(...)->label(...)->sortable()->toggleable(isToggledHiddenByDefault: true)` for secondary fields, while primary identifiers like code use `FontFamily::Mono`.
-- Status display is centralized on the model via `statusOptions()` and mirrored in both column formatters and select filters, keeping label/color mappings in one place.
-- Bulk and single-row approval flows share a common `approvalSchema` + `approvalRepeater` helper, with bulk mode toggling an extra request-code column via the `$withRequestColumn` parameter.
-- Date-range filtering is implemented as a custom `Filter` with a two-field DatePicker schema delegating to a shared `whereCreatedBetween` builder method, reused by both the manual range filter and the preset `request_period` SelectFilter.

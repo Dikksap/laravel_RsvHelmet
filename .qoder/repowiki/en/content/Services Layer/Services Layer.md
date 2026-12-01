@@ -6,6 +6,8 @@
 - [StockMovementService.php](file://app/Services/StockMovementService.php)
 - [BatchProgressService.php](file://app/Services/BatchProgressService.php)
 - [ExternalBarangSyncService.php](file://app/Services/ExternalBarangSyncService.php)
+- [DeliveryService.php](file://app/Services/DeliveryService.php)
+- [StockOpnameService.php](file://app/Services/StockOpnameService.php)
 - [ExternalBarangApiService.php](file://app/Services/ExternalBarangApiService.php)
 - [Item.php](file://app/Models/Item.php)
 - [ItemComponent.php](file://app/Models/ItemComponent.php)
@@ -15,7 +17,17 @@
 - [Warehouse.php](file://app/Models/Warehouse.php)
 - [ExternalItemMapping.php](file://app/Models/ExternalItemMapping.php)
 - [ExternalSyncedBarang.php](file://app/Models/ExternalSyncedBarang.php)
+- [Delivery.php](file://app/Models/Delivery.php)
+- [StockOpname.php](file://app/Models/StockOpname.php)
 </cite>
+
+## Update Summary
+**Changes Made**
+- Added new DeliveryService section documenting delivery management with production batch validation
+- Added new StockOpnameService section documenting stock counting operations with production batch support
+- Updated architecture diagrams to include new services
+- Enhanced dependency analysis to show production batch relationships
+- Added new sections for delivery and stock opname workflows
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -29,12 +41,14 @@
 9. [Conclusion](#conclusion)
 
 ## Introduction
-This document explains the services layer architecture for inventory, production, and external synchronization. It focuses on four core service classes:
+This document explains the services layer architecture for inventory, production, deliveries, stock counting, and external synchronization. It focuses on six core service classes:
 
 - BomExplosionService: calculates raw material requirements from a production batch by exploding active BOM components.
 - StockMovementService: records stock movements, transfers, production outputs, and updates inventory balances safely with transactions.
 - BatchProgressService: computes production progress summaries, running batches, status counts, and recent completed batches.
 - ExternalBarangSyncService: synchronizes finished goods from an external API into local inventory using mappings and idempotency.
+- DeliveryService: manages delivery documents with production batch validation, stock shipping, and cancellation workflows.
+- StockOpnameService: handles physical stock counting operations with production batch tracking and adjustment processing.
 
 The services collaborate through shared models and composition patterns. Transaction boundaries, validation, error handling, and performance techniques are documented to help developers understand how to use and extend these services safely.
 
@@ -45,6 +59,8 @@ The services live under app/Services and operate over domain models under app/Mo
 - StockMovementService writes InventoryMovement and updates InventoryBalance.
 - BatchProgressService reads ProductionBatch and InventoryMovement to calculate progress metrics.
 - ExternalBarangSyncService composes ExternalBarangApiService and StockMovementService, and persists ExternalSyncedBarang and ExternalItemMapping references.
+- DeliveryService manages delivery documents with production batch validation and coordinates stock shipping through StockMovementService.
+- StockOpnameService handles stock counting operations with production batch tracking and creates adjustment movements via StockMovementService.
 
 ```mermaid
 graph TB
@@ -53,6 +69,8 @@ BOM["BomExplosionService"]
 STOCK["StockMovementService"]
 BATCH["BatchProgressService"]
 SYNC["ExternalBarangSyncService"]
+DELIVERY["DeliveryService"]
+OPNAME["StockOpnameService"]
 API["ExternalBarangApiService"]
 end
 subgraph "Models"
@@ -64,6 +82,8 @@ PB["ProductionBatch"]
 WH["Warehouse"]
 EIM["ExternalItemMapping"]
 ESB["ExternalSyncedBarang"]
+DEL["Delivery"]
+SOP["StockOpname"]
 end
 BOM --> PB
 BOM --> ITEM
@@ -80,6 +100,12 @@ SYNC --> STOCK
 SYNC --> EIM
 SYNC --> ESB
 SYNC --> WH
+DELIVERY --> DEL
+DELIVERY --> PB
+DELIVERY --> STOCK
+OPNAME --> SOP
+OPNAME --> PB
+OPNAME --> STOCK
 ```
 
 **Diagram sources**
@@ -87,6 +113,8 @@ SYNC --> WH
 - [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
 - [BatchProgressService.php:9-151](file://app/Services/BatchProgressService.php#L9-L151)
 - [ExternalBarangSyncService.php:14-241](file://app/Services/ExternalBarangSyncService.php#L14-L241)
+- [DeliveryService.php:16-192](file://app/Services/DeliveryService.php#L16-L192)
+- [StockOpnameService.php:15-199](file://app/Services/StockOpnameService.php#L15-L199)
 - [ExternalBarangApiService.php:10-187](file://app/Services/ExternalBarangApiService.php#L10-L187)
 - [Item.php:41-172](file://app/Models/Item.php#L41-L172)
 - [ItemComponent.php:19-85](file://app/Models/ItemComponent.php#L19-L85)
@@ -96,15 +124,19 @@ SYNC --> WH
 - [Warehouse.php:12-36](file://app/Models/Warehouse.php#L12-L36)
 - [ExternalItemMapping.php:23-48](file://app/Models/ExternalItemMapping.php#L23-L48)
 - [ExternalSyncedBarang.php:23-61](file://app/Models/ExternalSyncedBarang.php#L23-L61)
+- [Delivery.php:12-125](file://app/Models/Delivery.php#L12-L125)
+- [StockOpname.php:12-113](file://app/Models/StockOpname.php#L12-L113)
 
 **Section sources**
 - [BomExplosionService.php:11-107](file://app/Services/BomExplosionService.php#L11-L107)
 - [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
 - [BatchProgressService.php:9-151](file://app/Services/BatchProgressService.php#L9-L151)
 - [ExternalBarangSyncService.php:14-241](file://app/Services/ExternalBarangSyncService.php#L14-L241)
+- [DeliveryService.php:16-192](file://app/Services/DeliveryService.php#L16-L192)
+- [StockOpnameService.php:15-199](file://app/Services/StockOpnameService.php#L15-L199)
 
 ## Core Components
-This section summarizes each service’s responsibilities, key methods, parameters, return values, and business logic.
+This section summarizes each service's responsibilities, key methods, parameters, return values, and business logic.
 
 ### BomExplosionService
 Responsibilities:
@@ -117,13 +149,13 @@ Key method:
   - Parameters:
     - batch: A production batch whose planned items will be exploded.
   - Returns:
-    - A collection of rows containing the item, required quantity, current stock on hand (optionally filtered by the batch’s material warehouse), and shortage quantity.
+    - A collection of rows containing the item, required quantity, current stock on hand (optionally filtered by the batch's material warehouse), and shortage quantity.
   - Business logic:
     - Loads batch items and their related item data.
     - Loads all active ItemComponent relations grouped by parent_item_id.
     - For each batch item, recursively explodes child components while preventing cycles via a path tracker.
     - Aggregates total required quantities per component item.
-    - Queries InventoryBalance for aggregated stock on hand, optionally scoped to the batch’s material_warehouse_id.
+    - Queries InventoryBalance for aggregated stock on hand, optionally scoped to the batch's material_warehouse_id.
     - Computes shortage as max(required - on_hand, 0).
     - Sorts results by item_code.
 
@@ -163,7 +195,7 @@ Key methods:
   - Returns:
     - Created InventoryMovement representing production output.
   - Business logic:
-    - If both item and batch exist and item has active components, it checks available stock in the batch’s material warehouse.
+    - If both item and batch exist and item has active components, it checks available stock in the batch's material warehouse.
     - Throws ValidationException if any component is short.
     - Records the output movement and then records outgoing movements for each component, linked via parent_movement_id.
 
@@ -301,6 +333,151 @@ Usage examples:
 - [ExternalSyncedBarang.php:23-61](file://app/Models/ExternalSyncedBarang.php#L23-L61)
 - [Warehouse.php:12-36](file://app/Models/Warehouse.php#L12-L36)
 
+### DeliveryService
+Responsibilities:
+- Create delivery documents with production batch validation and draft status management.
+- Ship deliveries by validating stock availability and creating outbound inventory movements.
+- Update production batch associations for draft deliveries only.
+- Cancel deliveries with automatic stock reversal for shipped items.
+
+Key methods:
+- create(array $attributes): Delivery
+  - Parameters:
+    - attributes: warehouse_id, production_batch_id (validated), recipient_name, delivery_date, note.
+  - Returns:
+    - Created Delivery document in draft status.
+  - Business logic:
+    - Validates production batch using ProductionBatch::validateSelectable().
+    - Sets default delivery date to today if not provided.
+    - Creates delivery with draft status and tracks creator.
+
+- ship(Delivery $delivery): Delivery
+  - Parameters:
+    - delivery: Delivery document to ship.
+  - Returns:
+    - Updated Delivery document with shipped status.
+  - Business logic:
+    - Locks delivery and validates draft status.
+    - Validates all line quantities are positive.
+    - Checks stock availability for all items in the delivery.
+    - Creates outbound inventory movements for each line with production_batch_id inheritance.
+    - Updates delivery status to shipped with timestamp and shipper tracking.
+
+- updateBatch(Delivery $delivery, ?string $productionBatchId): Delivery
+  - Parameters:
+    - delivery: Delivery document to update.
+    - productionBatchId: New production batch ID (validated).
+  - Returns:
+    - Updated Delivery document.
+  - Business logic:
+    - Validates delivery is still in draft status.
+    - Uses ProductionBatch::validateSelectable() for batch validation.
+    - Updates production batch association within a transaction.
+
+- cancel(Delivery $delivery): Delivery
+  - Parameters:
+    - delivery: Delivery document to cancel.
+  - Returns:
+    - Updated Delivery document with cancelled status.
+  - Business logic:
+    - Validates delivery can be cancelled (draft or shipped status).
+    - For shipped deliveries, reverses all associated inventory movements.
+    - Updates delivery status to cancelled with timestamp and canceller tracking.
+
+Transaction handling:
+- All methods use DB::transaction() to ensure atomicity.
+- Uses lockForUpdate() for concurrent access safety.
+- Validates business rules before committing changes.
+
+Error handling:
+- Uses ValidationException for business rule violations such as insufficient stock, invalid status transitions, and non-positive quantities.
+- Provides descriptive error messages for user feedback.
+
+Usage examples:
+- Use create() to initiate a new delivery document.
+- Use ship() to finalize delivery and deduct stock.
+- Use updateBatch() to change production batch association during drafting.
+- Use cancel() to reverse delivery operations.
+
+**Section sources**
+- [DeliveryService.php:16-192](file://app/Services/DeliveryService.php#L16-L192)
+- [Delivery.php:12-125](file://app/Models/Delivery.php#L12-L125)
+- [ProductionBatch.php:94-115](file://app/Models/ProductionBatch.php#L94-L115)
+- [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
+
+### StockOpnameService
+Responsibilities:
+- Create stock counting documents with snapshot of system quantities and production batch tracking.
+- Post physical count adjustments and update inventory balances accordingly.
+- Update production batch associations for draft stock opnames only.
+- Cancel stock opname documents that haven't been posted.
+
+Key methods:
+- create(Warehouse $warehouse, array $attributes = []): StockOpname
+  - Parameters:
+    - warehouse: Warehouse to perform stock counting.
+    - attributes: production_batch_id (validated), note.
+  - Returns:
+    - Created StockOpname document with system quantity snapshots.
+  - Business logic:
+    - Validates production batch using ProductionBatch::validateSelectable().
+    - Creates stock opname with draft status.
+    - Generates unique code for the stock opname.
+    - Creates stock opname lines for all stockable items with system quantities as baseline.
+
+- post(StockOpname $opname): StockOpname
+  - Parameters:
+    - opname: Stock opname document to post.
+  - Returns:
+    - Updated StockOpname document with completed status.
+  - Business logic:
+    - Validates opname is in draft status.
+    - Requires at least one physical quantity to be entered.
+    - Creates adjustment movements for items with differences between physical and system quantities.
+    - Updates inventory balances and last_counted_at timestamps.
+    - Sets opname status to completed with completion tracking.
+
+- updateBatch(StockOpname $opname, ?string $productionBatchId): StockOpname
+  - Parameters:
+    - opname: Stock opname document to update.
+    - productionBatchId: New production batch ID (validated).
+  - Returns:
+    - Updated StockOpname document.
+  - Business logic:
+    - Validates opname is still in draft status.
+    - Uses ProductionBatch::validateSelectable() for batch validation.
+    - Updates production batch association within a transaction.
+
+- cancel(StockOpname $opname): StockOpname
+  - Parameters:
+    - opname: Stock opname document to cancel.
+  - Returns:
+    - Updated StockOpname document with cancelled status.
+  - Business logic:
+    - Validates opname is in draft status.
+    - Updates status to cancelled.
+
+Transaction handling:
+- All methods use DB::transaction() to ensure atomicity.
+- Uses lockForUpdate() for concurrent access safety.
+- Processes stock adjustments in bulk within single transactions.
+
+Error handling:
+- Uses ValidationException for business rule violations such as invalid status transitions, missing physical quantities, and non-postable documents.
+- Provides descriptive error messages for user feedback.
+
+Usage examples:
+- Use create() to initiate a stock counting operation with production batch tracking.
+- Use post() to finalize physical counts and adjust inventory.
+- Use updateBatch() to associate with different production batches during drafting.
+- Use cancel() to abort stock counting operations.
+
+**Section sources**
+- [StockOpnameService.php:15-199](file://app/Services/StockOpnameService.php#L15-L199)
+- [StockOpname.php:12-113](file://app/Models/StockOpname.php#L12-L113)
+- [ProductionBatch.php:94-115](file://app/Models/ProductionBatch.php#L94-L115)
+- [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
+
 ## Architecture Overview
 The services layer follows a composition pattern where higher-level services orchestrate lower-level concerns:
 
@@ -308,6 +485,8 @@ The services layer follows a composition pattern where higher-level services orc
 - StockMovementService encapsulates all write paths for inventory changes and ensures atomicity.
 - BatchProgressService provides analytical queries over ProductionBatch and InventoryMovement.
 - ExternalBarangSyncService orchestrates API calls, mapping, idempotency, and stock recording.
+- DeliveryService manages delivery workflows with production batch validation and stock shipping coordination.
+- StockOpnameService handles stock counting operations with production batch tracking and adjustment processing.
 
 ```mermaid
 sequenceDiagram
@@ -568,6 +747,158 @@ ExternalBarangSyncService --> Warehouse : "reads"
 **Section sources**
 - [ExternalBarangSyncService.php:14-241](file://app/Services/ExternalBarangSyncService.php#L14-L241)
 
+### DeliveryService Analysis
+Class diagram:
+
+```mermaid
+classDiagram
+class DeliveryService {
++create(attributes) Delivery
++ship(delivery) Delivery
++updateBatch(delivery, productionBatchId) Delivery
++cancel(delivery) Delivery
+-itemLabel(itemId) string
+-lineLabel(line) string
+}
+class Delivery {
++STATUS_DRAFT
++STATUS_SHIPPED
++STATUS_CANCELLED
++isDraft() bool
++isShipped() bool
++lines() HasMany
++movements() HasMany
+}
+class ProductionBatch {
++validateSelectable(id) string
+}
+class StockMovementService {
++record(attributes) InventoryMovement
++delete(movement) void
+}
+DeliveryService --> Delivery : "manages"
+DeliveryService --> ProductionBatch : "validates"
+DeliveryService --> StockMovementService : "delegates"
+```
+
+**Diagram sources**
+- [DeliveryService.php:16-192](file://app/Services/DeliveryService.php#L16-L192)
+- [Delivery.php:12-125](file://app/Models/Delivery.php#L12-L125)
+- [ProductionBatch.php:94-115](file://app/Models/ProductionBatch.php#L94-L115)
+- [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
+
+Sequence diagram for delivery shipping workflow:
+
+```mermaid
+sequenceDiagram
+participant Caller as "Caller"
+participant Service as "DeliveryService"
+participant DeliveryModel as "Delivery"
+participant StockSvc as "StockMovementService"
+participant DB as "Database"
+Caller->>Service : ship(delivery)
+Service->>DB : transaction start
+Service->>DeliveryModel : lockForUpdate()
+Service->>DeliveryModel : validate draft status
+Service->>DeliveryModel : load lines with items
+Service->>Service : validate quantities
+Service->>Service : check stock availability
+alt Insufficient stock
+Service-->>Caller : throw ValidationException
+else Enough stock
+loop For each line
+Service->>StockSvc : record(outbound movement with production_batch_id)
+StockSvc->>DB : create movement and update balance
+end
+Service->>DeliveryModel : update to shipped status
+Service->>DB : transaction commit
+Service-->>Caller : return updated delivery
+end
+```
+
+**Diagram sources**
+- [DeliveryService.php:39-122](file://app/Services/DeliveryService.php#L39-L122)
+- [Delivery.php:12-125](file://app/Models/Delivery.php#L12-L125)
+
+**Section sources**
+- [DeliveryService.php:16-192](file://app/Services/DeliveryService.php#L16-L192)
+- [Delivery.php:12-125](file://app/Models/Delivery.php#L12-L125)
+
+### StockOpnameService Analysis
+Class diagram:
+
+```mermaid
+classDiagram
+class StockOpnameService {
++create(warehouse, attributes) StockOpname
++post(opname) StockOpname
++updateBatch(opname, productionBatchId) StockOpname
++cancel(opname) StockOpname
+-generateCode(warehouse) string
+}
+class StockOpname {
++STATUS_DRAFT
++STATUS_COMPLETED
++STATUS_CANCELLED
++isDraft() bool
++lines() HasMany
++movements() HasMany
+}
+class ProductionBatch {
++validateSelectable(id) string
+}
+class StockMovementService {
++record(attributes) InventoryMovement
+}
+StockOpnameService --> StockOpname : "manages"
+StockOpnameService --> ProductionBatch : "validates"
+StockOpnameService --> StockMovementService : "delegates"
+```
+
+**Diagram sources**
+- [StockOpnameService.php:15-199](file://app/Services/StockOpnameService.php#L15-L199)
+- [StockOpname.php:12-113](file://app/Models/StockOpname.php#L12-L113)
+- [ProductionBatch.php:94-115](file://app/Models/ProductionBatch.php#L94-L115)
+- [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
+
+Sequence diagram for stock opname posting workflow:
+
+```mermaid
+sequenceDiagram
+participant Caller as "Caller"
+participant Service as "StockOpnameService"
+participant OpnameModel as "StockOpname"
+participant StockSvc as "StockMovementService"
+participant DB as "Database"
+Caller->>Service : post(opname)
+Service->>DB : transaction start
+Service->>OpnameModel : lockForUpdate()
+Service->>OpnameModel : validate draft status
+Service->>OpnameModel : load lines with counted quantities
+Service->>Service : validate at least one quantity entered
+loop For each line with counted quantity
+Service->>OpnameModel : get current balance
+Service->>Service : calculate delta
+alt Delta exists (physical != system)
+Service->>StockSvc : record(adjustment movement with production_batch_id)
+StockSvc->>DB : create movement and update balance
+end
+Service->>OpnameModel : update adjustment_quantity
+Service->>OpnameModel : update last_counted_at
+end
+Service->>OpnameModel : update to completed status
+Service->>DB : transaction commit
+Service-->>Caller : return updated opname
+```
+
+**Diagram sources**
+- [StockOpnameService.php:71-139](file://app/Services/StockOpnameService.php#L71-L139)
+- [StockOpname.php:12-113](file://app/Models/StockOpname.php#L12-L113)
+
+**Section sources**
+- [StockOpnameService.php:15-199](file://app/Services/StockOpnameService.php#L15-L199)
+- [StockOpname.php:12-113](file://app/Models/StockOpname.php#L12-L113)
+
 ## Dependency Analysis
 The services layer exhibits clear separation of concerns:
 
@@ -575,6 +906,8 @@ The services layer exhibits clear separation of concerns:
 - StockMovementService encapsulates all state-changing operations and enforces constraints at the service boundary.
 - BatchProgressService is analytical and relies on efficient Eloquent aggregations.
 - ExternalBarangSyncService composes API and stock services, adding integration logic and persistence.
+- DeliveryService manages delivery workflows with production batch validation and stock shipping coordination.
+- StockOpnameService handles stock counting operations with production batch tracking and adjustment processing.
 
 ```mermaid
 graph LR
@@ -582,8 +915,11 @@ BOM["BomExplosionService"] --> MODEL_BOM["Item, ItemComponent, InventoryBalance,
 STOCK["StockMovementService"] --> MODEL_STOCK["InventoryMovement, InventoryBalance, Item, ProductionBatch"]
 BATCH["BatchProgressService"] --> MODEL_BATCH["ProductionBatch, InventoryMovement"]
 SYNC["ExternalBarangSyncService"] --> MODEL_SYNC["ExternalItemMapping, ExternalSyncedBarang, Warehouse"]
+DELIVERY["DeliveryService"] --> MODEL_DELIVERY["Delivery, ProductionBatch"]
+OPNAME["StockOpnameService"] --> MODEL_OPNAME["StockOpname, ProductionBatch"]
 SYNC --> API["ExternalBarangApiService"]
-SYNC --> STOCK
+DELIVERY --> STOCK
+OPNAME --> STOCK
 ```
 
 **Diagram sources**
@@ -591,6 +927,8 @@ SYNC --> STOCK
 - [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
 - [BatchProgressService.php:9-151](file://app/Services/BatchProgressService.php#L9-L151)
 - [ExternalBarangSyncService.php:14-241](file://app/Services/ExternalBarangSyncService.php#L14-L241)
+- [DeliveryService.php:16-192](file://app/Services/DeliveryService.php#L16-L192)
+- [StockOpnameService.php:15-199](file://app/Services/StockOpnameService.php#L15-L199)
 - [ExternalBarangApiService.php:10-187](file://app/Services/ExternalBarangApiService.php#L10-L187)
 
 **Section sources**
@@ -598,6 +936,8 @@ SYNC --> STOCK
 - [StockMovementService.php:16-397](file://app/Services/StockMovementService.php#L16-L397)
 - [BatchProgressService.php:9-151](file://app/Services/BatchProgressService.php#L9-L151)
 - [ExternalBarangSyncService.php:14-241](file://app/Services/ExternalBarangSyncService.php#L14-L241)
+- [DeliveryService.php:16-192](file://app/Services/DeliveryService.php#L16-L192)
+- [StockOpnameService.php:15-199](file://app/Services/StockOpnameService.php#L15-L199)
 
 ## Performance Considerations
 - Batched queries: BomExplosionService aggregates requirements and queries stock by item IDs to minimize round trips.
@@ -606,6 +946,8 @@ SYNC --> STOCK
 - Idempotency: ExternalBarangSyncService skips duplicate kode_barang entries to avoid redundant processing.
 - Pagination control: ExternalBarangSyncService supports configurable limit and page, with all_pages for full dataset processing.
 - Early validation: StockMovementService validates shortages before committing bulk operations like transferMany.
+- Bulk operations: StockOpnameService uses chunked processing for creating stock opname lines to handle large inventories efficiently.
+- Transaction optimization: Both DeliveryService and StockOpnameService use single transactions for complex multi-step operations.
 
 [No sources needed since this section provides general guidance]
 
@@ -633,13 +975,25 @@ Common issues and strategies:
   - BatchProgressService relies on correct types for production movements (TYPE_IN_PRODUCTION).
   - Confirm that production output movements are recorded with the expected type.
 
+- Delivery shipping issues:
+  - DeliveryService.ship validates draft status and stock availability before shipping.
+  - Check that all delivery lines have positive quantities and sufficient stock exists.
+  - Verify production batch associations are valid and not cancelled.
+
+- Stock opname posting problems:
+  - StockOpnameService.post requires at least one physical quantity to be entered.
+  - Check that stock opname lines have counted quantities before posting.
+  - Verify production batch associations are valid for tracking purposes.
+
 **Section sources**
 - [StockMovementService.php:104-118](file://app/Services/StockMovementService.php#L104-L118)
 - [StockMovementService.php:321-344](file://app/Services/StockMovementService.php#L321-L344)
 - [ExternalBarangApiService.php:33-80](file://app/Services/ExternalBarangApiService.php#L33-L80)
 - [ExternalBarangSyncService.php:189-194](file://app/Services/ExternalBarangSyncService.php#L189-L194)
+- [DeliveryService.php:45-94](file://app/Services/DeliveryService.php#L45-L94)
+- [StockOpnameService.php:77-91](file://app/Services/StockOpnameService.php#L77-L91)
 
 ## Conclusion
-The services layer cleanly separates concerns across BOM calculations, inventory operations, production analytics, and external synchronization. BomExplosionService provides read-only insights, StockMovementService guarantees consistent state changes, BatchProgressService delivers actionable metrics, and ExternalBarangSyncService integrates external data safely. By leveraging transactions, validation, batching, and idempotency, the system maintains reliability and performance under real-world usage. Developers should rely on these services for all inventory and production workflows and extend them by composing existing capabilities rather than duplicating logic.
+The services layer cleanly separates concerns across BOM calculations, inventory operations, production analytics, external synchronization, delivery management, and stock counting. BomExplosionService provides read-only insights, StockMovementService guarantees consistent state changes, BatchProgressService delivers actionable metrics, ExternalBarangSyncService integrates external data safely, DeliveryService manages outbound logistics with production batch tracking, and StockOpnameService handles physical inventory verification with production batch association. By leveraging transactions, validation, batching, and idempotency, the system maintains reliability and performance under real-world usage. Developers should rely on these services for all inventory, production, delivery, and stock counting workflows and extend them by composing existing capabilities rather than duplicating logic.
 
 [No sources needed since this section summarizes without analyzing specific files]

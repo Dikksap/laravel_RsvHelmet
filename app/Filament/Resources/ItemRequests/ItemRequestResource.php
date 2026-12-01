@@ -468,7 +468,7 @@ class ItemRequestResource extends Resource
                         ->columnSpanFull(),
                 ]),
             Section::make('Keputusan per barang')
-                ->description('Jumlah yang disetujui tidak boleh melebihi jumlah yang diminta. Stok barang yang disetujui dipindahkan dari gudang asal ke gudang tujuan.')
+                ->description('Jumlah yang disetujui boleh melebihi jumlah yang diminta selama stok gudang asal mencukupi. Stok barang yang disetujui dipindahkan dari gudang asal ke gudang tujuan.')
                 ->schema([
                     self::approvalRepeater($withRequestColumn)
                         ->columnSpanFull(),
@@ -523,7 +523,6 @@ class ItemRequestResource extends Resource
             ->hiddenLabel()
             ->numeric()
             ->minValue(0.001)
-            ->maxValue(fn (Get $get): ?float => filled($get('requested_quantity')) ? (float) $get('requested_quantity') : null)
             ->required(fn (Get $get): bool => (bool) $get('approved'))
             ->disabled(fn (Get $get): bool => ! (bool) $get('approved'));
         $rowSchema[] = Textarea::make('rejection_note')
@@ -736,9 +735,17 @@ class ItemRequestResource extends Resource
         }
 
         $remaining = (float) ($row['quantity'] ?? 0);
+        $lastIndex = count($lines) - 1;
 
-        foreach ($lines as $line) {
-            $granted = round(min((float) ($line['quantity'] ?? 0), max($remaining, 0.0)), 3);
+        foreach ($lines as $index => $line) {
+            $requested = (float) ($line['quantity'] ?? 0);
+
+            // Sisa jumlah yang melebihi total permintaan dibebankan ke baris terakhir
+            // agar persetujuan berlebih tetap ikut dipindahkan stoknya.
+            $granted = $index === $lastIndex
+                ? round(max($remaining, 0.0), 3)
+                : round(min($requested, max($remaining, 0.0)), 3);
+
             $remaining = round($remaining - $granted, 3);
 
             $decisions[(string) ($line['request_id'] ?? '')][] = $granted > 0

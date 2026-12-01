@@ -223,6 +223,63 @@ class ItemRequestBulkApprovalTest extends TestCase
         $this->assertSame(3.0, $this->onHand($destination, $item));
     }
 
+    public function test_bulk_approval_can_exceed_the_total_requested_quantity(): void
+    {
+        [$origin, $destination] = $this->prepareWarehouses();
+
+        $item = Item::factory()->create();
+        InventoryBalance::factory()->create([
+            'warehouse_id' => $origin->getKey(),
+            'item_id' => $item->getKey(),
+            'quantity_on_hand' => 10,
+        ]);
+
+        $firstRequest = ItemRequest::factory()->create([
+            'status' => ItemRequest::STATUS_PENDING,
+            'created_at' => now()->subDays(2),
+        ]);
+        $firstLine = ItemRequestLine::factory()->create([
+            'item_request_id' => $firstRequest->getKey(),
+            'item_id' => $item->getKey(),
+            'quantity' => 2,
+        ]);
+
+        $secondRequest = ItemRequest::factory()->create([
+            'status' => ItemRequest::STATUS_PENDING,
+            'created_at' => now()->subDay(),
+        ]);
+        $secondLine = ItemRequestLine::factory()->create([
+            'item_request_id' => $secondRequest->getKey(),
+            'item_id' => $item->getKey(),
+            'quantity' => 2,
+        ]);
+
+        Livewire::test(ListItemRequests::class)
+            ->callTableBulkAction('approve_selected', [$firstRequest, $secondRequest], data: [
+                'lines' => [
+                    [
+                        'approved' => true,
+                        'quantity' => 6,
+                        'requested_quantity' => 4,
+                        'lines_json' => json_encode([
+                            ['request_id' => $firstRequest->getKey(), 'line_id' => $firstLine->getKey(), 'quantity' => 2],
+                            ['request_id' => $secondRequest->getKey(), 'line_id' => $secondLine->getKey(), 'quantity' => 2],
+                        ]),
+                    ],
+                ],
+            ])
+            ->assertNotified('2 permintaan diproses');
+
+        $this->assertSame(ItemRequest::STATUS_COMPLETED, $firstRequest->fresh()->status);
+        $this->assertSame(ItemRequest::STATUS_COMPLETED, $secondRequest->fresh()->status);
+
+        $this->assertSame(2.0, (float) $firstLine->fresh()->approved_quantity);
+        $this->assertSame(4.0, (float) $secondLine->fresh()->approved_quantity);
+
+        $this->assertSame(4.0, $this->onHand($origin, $item));
+        $this->assertSame(6.0, $this->onHand($destination, $item));
+    }
+
     public function test_bulk_approval_reports_request_that_cannot_be_processed(): void
     {
         [$origin] = $this->prepareWarehouses();

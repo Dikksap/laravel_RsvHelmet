@@ -1,5 +1,5 @@
-- Each Filament resource follows a fixed directory layout: `<EntityResource>.php` alongside a `Pages/` subfolder with `Create|Edit|List|View<Entity>.php` files and an optional `RelationManagers/` folder for child relations.
-- Domain operations are delegated to dedicated service classes under `app/Services/` (e.g. `*Service.php`) rather than being implemented inline in controllers or Filament pages.
-- Database schema changes are expressed as timestamp-prefixed migrations in `database/migrations/` with corresponding Eloquent models in `app/Models/` and matching factory classes in `database/factories/`.
-- Public-facing documents (delivery notes, item requests) are rendered from Blade templates under `resources/views/pdf/` and served through thin controller methods returning `PDF::loadView(...)` responses.
-- Filament navigation is grouped by business area (`Gudang`, `Permintaan Barang`, `Pengiriman`, `Produksi`, `Integrasi Eksternal`, `Data Master`) defined centrally in `AdminPanelProvider`.
+- Filament resources follow a per-entity directory under `app/Filament/Resources/{Entity}/` containing a `{Entity}Resource.php`, a `Pages/` subdirectory with Create/Edit/List pages, and an optional `RelationManagers/` subdirectory for related tables.
+- Domain operations are extracted into single-responsibility classes under `app/Services/` (e.g. `BomExplosionService`, `StockMovementService`, `DeliveryService`) rather than being placed in controllers or models.
+- Navigation is organized through grouped `NavigationGroup::make(...)->collapsible()` entries in `AdminPanelProvider`, with each resource declaring its group via `protected static string|UnitEnum|null $navigationGroup`.
+- Eloquent relationships use explicit relationship methods on models paired with dedicated RelationManager classes in `app/Filament/Resources/{Entity}/RelationManagers/` for Filament table views of those relations.
+- Database schema changes are expressed as timestamp-prefixed migration files under `database/migrations/`, with corresponding Eloquent factories under `database/factories/` named after their model.

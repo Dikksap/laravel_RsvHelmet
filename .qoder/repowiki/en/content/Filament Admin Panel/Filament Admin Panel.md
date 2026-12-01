@@ -39,6 +39,9 @@
 - [DeliveryPdfController.php](file://app/Http/Controllers/DeliveryPdfController.php)
 - [delivery-note.blade.php](file://resources/views/pdf/delivery-note.blade.php)
 - [document.blade.php](file://resources/views/deliveries/document.blade.php)
+- [ViewStockOpname.php](file://app/Filament/Resources/StockOpnames/Pages/ViewStockOpname.php)
+- [StockOpnameService.php](file://app/Services/StockOpnameService.php)
+- [ProductionBatch.php](file://app/Models/ProductionBatch.php)
 </cite>
 
 ## Update Summary
@@ -49,6 +52,7 @@
 - Enhanced navigation structure with new "Pengiriman" (Deliveries) group and badge showing draft deliveries count
 - Added delivery service layer for transactional operations including shipping and cancellation workflows
 - Updated AdminPanelProvider to register delivery PDF routes and maintain existing dashboard configuration
+- **Added 'Set Batch' modal dialogs in delivery and stock opname view pages with searchable select dropdowns and immediate feedback notifications**
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -205,6 +209,12 @@ class ListDeliveries {
 class ViewDelivery {
 +infolist(schema)
 +getHeaderActions()
++setBatchAction()
+}
+class ViewStockOpname {
++infolist(schema)
++getHeaderActions()
++setBatchAction()
 }
 class LinesRelationManager {
 +table(table)
@@ -219,6 +229,12 @@ class DeliveryService {
 +create(attributes)
 +ship(delivery)
 +cancel(delivery)
++updateBatch(delivery, batchId)
+}
+class StockOpnameService {
++post(opname)
++cancel(opname)
++updateBatch(opname, batchId)
 }
 class WarehouseStock {
 +getWarehouses()
@@ -309,6 +325,7 @@ CreateDelivery --> DeliveryService : "uses"
 ViewDelivery --> DeliveryService : "uses"
 ViewDelivery --> LinesRelationManager : "uses"
 ViewDelivery --> MovementsRelationManager : "uses"
+ViewStockOpname --> StockOpnameService : "uses"
 ItemResource --> InfiniteSelect : "uses"
 InventoryBalanceResource --> InfiniteSelect : "uses"
 BomBuilder --> InfiniteSelect : "uses"
@@ -326,10 +343,12 @@ InventoryBalanceSummary --> WarehouseStock : "links to"
 - [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
 - [CreateDelivery.php:11-35](file://app/Filament/Resources/Deliveries/Pages/CreateDelivery.php#L11-L35)
 - [ListDeliveries.php:9-20](file://app/Filament/Resources/Deliveries/Pages/ListDeliveries.php#L9-L20)
-- [ViewDelivery.php:19-178](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L19-L178)
+- [ViewDelivery.php:19-222](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L19-L222)
+- [ViewStockOpname.php:20-184](file://app/Filament/Resources/StockOpnames/Pages/ViewStockOpname.php#L20-L184)
 - [LinesRelationManager.php:26-191](file://app/Filament/Resources/Deliveries/RelationManagers/LinesRelationManager.php#L26-L191)
 - [MovementsRelationManager.php:10-57](file://app/Filament/Resources/Deliveries/RelationManagers/MovementsRelationManager.php#L10-L57)
-- [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
+- [DeliveryService.php:15-192](file://app/Services/DeliveryService.php#L15-L192)
+- [StockOpnameService.php:144-162](file://app/Services/StockOpnameService.php#L144-L162)
 - [WarehouseStock.php:15-89](file://app/Filament/Pages/WarehouseStock.php#L15-L89)
 - [WarehouseStockDetail.php:19-149](file://app/Filament/Pages/WarehouseStockDetail.php#L19-L149)
 - [InventoryBalanceSummary.php:22-243](file://app/Filament/Pages/InventoryBalanceSummary.php#L22-L243)
@@ -491,35 +510,36 @@ G --> J["End"]
 
 ##### ViewDelivery Page
 - **New**: Comprehensive view page with infolist displaying all delivery information.
-- **Header Actions**: Edit note, print delivery note, ship delivery, cancel delivery, and delete actions.
+- **Header Actions**: Edit note, print delivery note, set batch, ship delivery, cancel delivery, and delete actions.
 - **Shipping Workflow**: Validates stock availability, creates inventory movements, and updates delivery status.
 - **Cancellation Logic**: Handles both draft and shipped cancellations with appropriate stock adjustments.
+- **'Set Batch' Modal Dialog**: New modal dialog allowing users to assign production batches to draft deliveries with searchable select dropdown and immediate feedback notifications.
 
 ```mermaid
 sequenceDiagram
 participant User as "User"
 participant ViewDelivery as "ViewDelivery"
+participant SetBatchModal as "Set Batch Modal"
 participant DeliveryService as "DeliveryService"
 participant StockMovementService as "StockMovementService"
-User->>ViewDelivery : Click "Ship" action
-ViewDelivery->>DeliveryService : ship(delivery)
-DeliveryService->>DeliveryService : Validate draft status
-DeliveryService->>DeliveryService : Check line items
-DeliveryService->>DeliveryService : Validate stock availability
-DeliveryService->>StockMovementService : Record inventory movements
-StockMovementService-->>DeliveryService : Confirm movements created
-DeliveryService-->>ViewDelivery : Update delivery status
-ViewDelivery-->>User : Success notification
+User->>ViewDelivery : Click "Atur batch" action
+ViewDelivery->>SetBatchModal : Open modal with production batch select
+SetBatchModal->>SetBatchModal : Show searchable dropdown with available batches
+User->>SetBatchModal : Select production batch
+SetBatchModal->>DeliveryService : updateBatch(delivery, batchId)
+DeliveryService->>DeliveryService : Validate draft status and batch selection
+DeliveryService-->>SetBatchModal : Success or validation error
+SetBatchModal-->>User : Show immediate feedback notification
 ```
 
 **Diagram sources**
-- [ViewDelivery.php:102-134](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L102-L134)
-- [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
+- [ViewDelivery.php:107-145](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L107-L145)
+- [DeliveryService.php:127-145](file://app/Services/DeliveryService.php#L127-L145)
 
 **Section sources**
 - [CreateDelivery.php:11-35](file://app/Filament/Resources/Deliveries/Pages/CreateDelivery.php#L11-L35)
 - [ListDeliveries.php:9-20](file://app/Filament/Resources/Deliveries/Pages/ListDeliveries.php#L9-L20)
-- [ViewDelivery.php:19-178](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L19-L178)
+- [ViewDelivery.php:19-222](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L19-L222)
 
 #### Delivery Relation Managers
 
@@ -562,6 +582,7 @@ H --> K["Confirm deletion"]
 - **Create Operation**: Creates draft deliveries with automatic code generation.
 - **Ship Operation**: Validates stock availability, creates inventory movements, and updates delivery status.
 - **Cancel Operation**: Handles both draft and shipped cancellations with appropriate stock adjustments.
+- **Update Batch Operation**: Updates production batch assignment for draft deliveries with validation.
 - **Error Handling**: Comprehensive validation with user-friendly error messages.
 
 ```mermaid
@@ -569,27 +590,22 @@ sequenceDiagram
 participant Service as "DeliveryService"
 participant DB as "Database"
 participant StockService as "StockMovementService"
-Note over Service : Ship Operation Flow
+Note over Service : Update Batch Operation Flow
 Service->>DB : Lock delivery row
 DB-->>Service : Return locked delivery
 Service->>Service : Validate draft status
-Service->>DB : Lock and load lines
-DB-->>Service : Return lines
-Service->>Service : Aggregate quantities
-Service->>DB : Check stock availability
-DB-->>Service : Return stock levels
-Service->>StockService : Record inventory movements
-StockService-->>Service : Confirm movements
-Service->>DB : Update delivery status
+Service->>DB : Validate batch selection
+DB-->>Service : Return validated batch
+Service->>DB : Update production_batch_id
 DB-->>Service : Confirm update
 Service-->>Service : Return updated delivery
 ```
 
 **Diagram sources**
-- [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
+- [DeliveryService.php:127-145](file://app/Services/DeliveryService.php#L127-L145)
 
 **Section sources**
-- [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
+- [DeliveryService.php:15-192](file://app/Services/DeliveryService.php#L15-L192)
 
 #### Delivery PDF Generation
 - **New**: Professional PDF generation for delivery notes with company letterhead and signature sections.
@@ -616,6 +632,37 @@ F --> G["Stream PDF download"]
 - [DeliveryPdfController.php:9-22](file://app/Http/Controllers/DeliveryPdfController.php#L9-L22)
 - [delivery-note.blade.php:1-21](file://resources/views/pdf/delivery-note.blade.php#L1-L21)
 - [document.blade.php:1-327](file://resources/views/deliveries/document.blade.php#L1-L327)
+
+### Enhanced Stock Opname Management
+
+#### ViewStockOpname Page
+- **New**: Comprehensive stock opname view page with enhanced batch assignment capabilities.
+- **Header Actions**: Set batch, post opname, cancel opname, and delete actions.
+- **'Set Batch' Modal Dialog**: New modal dialog allowing users to assign production batches to draft stock opnames with searchable select dropdown and immediate feedback notifications.
+- **Batch Assignment**: Ensures stock adjustment transactions are properly tracked against production batches.
+
+```mermaid
+sequenceDiagram
+participant User as "User"
+participant ViewStockOpname as "ViewStockOpname"
+participant SetBatchModal as "Set Batch Modal"
+participant StockOpnameService as "StockOpnameService"
+User->>ViewStockOpname : Click "Atur batch" action
+ViewStockOpname->>SetBatchModal : Open modal with production batch select
+SetBatchModal->>SetBatchModal : Show searchable dropdown with available batches
+User->>SetBatchModal : Select production batch
+SetBatchModal->>StockOpnameService : updateBatch(opname, batchId)
+StockOpnameService->>StockOpnameService : Validate draft status and batch selection
+StockOpnameService-->>SetBatchModal : Success or validation error
+SetBatchModal-->>User : Show immediate feedback notification
+```
+
+**Diagram sources**
+- [ViewStockOpname.php:76-114](file://app/Filament/Resources/StockOpnames/Pages/ViewStockOpname.php#L76-L114)
+- [StockOpnameService.php:144-162](file://app/Services/StockOpnameService.php#L144-L162)
+
+**Section sources**
+- [ViewStockOpname.php:20-184](file://app/Filament/Resources/StockOpnames/Pages/ViewStockOpname.php#L20-L184)
 
 ### Enhanced Warehouse Stock Management Pages
 
@@ -990,7 +1037,7 @@ Pages --> Services
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
 - [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
 - [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
-- [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
+- [DeliveryService.php:15-192](file://app/Services/DeliveryService.php#L15-L192)
 - [DeliveryPdfController.php:9-22](file://app/Http/Controllers/DeliveryPdfController.php#L9-L22)
 - [WarehouseStock.php:15-89](file://app/Filament/Pages/WarehouseStock.php#L15-L89)
 - [WarehouseStockDetail.php:19-149](file://app/Filament/Pages/WarehouseStockDetail.php#L19-L149)
@@ -1006,7 +1053,7 @@ Pages --> Services
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
 - [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
 - [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
-- [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
+- [DeliveryService.php:15-192](file://app/Services/DeliveryService.php#L15-L192)
 - [DeliveryPdfController.php:9-22](file://app/Http/Controllers/DeliveryPdfController.php#L9-L22)
 - [InventoryBalanceResource.php:385-401](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L385-L401)
 - [OutOfStockItemsTable.php:19-62](file://app/Filament/Widgets/OutOfStockItemsTable.php#L19-L62)
@@ -1036,6 +1083,10 @@ Pages --> Services
   - Efficient stock validation with targeted queries per item.
   - PDF generation loads only necessary relationships to minimize memory usage.
   - Relation managers use eager loading for optimal performance.
+- **'Set Batch' modal optimization**:
+  - Searchable select dropdowns use efficient batch querying with status filtering.
+  - Immediate feedback notifications reduce unnecessary server requests.
+  - Batch validation occurs server-side to ensure data integrity.
 
 [No sources needed since this section provides general guidance]
 
@@ -1074,6 +1125,12 @@ Pages --> Services
   - Line item selection issues: Verify items have available stock in the selected warehouse and are not already added to the delivery.
   - Cancellation errors: Check if delivery can be cancelled (draft or shipped status) and handle stock reversal for shipped deliveries.
   - Route not found: Verify delivery PDF route is properly registered in AdminPanelProvider.
+- **'Set Batch' modal troubleshooting**:
+  - Modal not appearing: Check if record is in draft status and action visibility conditions are met.
+  - Searchable dropdown not working: Verify ProductionBatch::selectableOptions() returns valid data and searchable property is set.
+  - Batch assignment fails: Check validation exceptions and ensure batch ID is valid and not cancelled.
+  - Feedback notifications not showing: Verify Notification::make() is called properly and persistent property is set for error cases.
+  - Batch not updating: Check service layer updateBatch method and database transaction rollback scenarios.
 
 **Section sources**
 - [InfiniteSelect.php:16-41](file://app/Filament/Forms/Components/InfiniteSelect.php#L16-L41)
@@ -1087,12 +1144,15 @@ Pages --> Services
 - [AdminPanelProvider.php:82-107](file://app/Providers/Filament/AdminPanelProvider.php#L82-L107)
 - [Dashboard.php:11-14](file://app/Filament/Pages/Dashboard.php#L11-L14)
 - [AdminPanelProvider.php:61-66](file://app/Providers/Filament/AdminPanelProvider.php#L61-L66)
-- [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
+- [DeliveryService.php:127-145](file://app/Services/DeliveryService.php#L127-L145)
 - [DeliveryPdfController.php:11-22](file://app/Http/Controllers/DeliveryPdfController.php#L11-L22)
 - [LinesRelationManager.php:76-114](file://app/Filament/Resources/Deliveries/RelationManagers/LinesRelationManager.php#L76-L114)
+- [ViewDelivery.php:107-145](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L107-L145)
+- [ViewStockOpname.php:76-114](file://app/Filament/Resources/StockOpnames/Pages/ViewStockOpname.php#L76-L114)
+- [StockOpnameService.php:144-162](file://app/Services/StockOpnameService.php#L144-L162)
 
 ## Conclusion
-The enhanced Filament admin panel provides a robust foundation for managing inventory, production, master data, and comprehensive delivery operations. With the comprehensive dashboard featuring DashboardStatsOverview, advanced external barang integration through DaftarBarangEksternal, enhanced warehouse stock management pages, authentication system, optimized navigation, and complete delivery management system with professional PDF generation, the system now offers superior visibility and control over all business operations. The new delivery management system provides complete workflow support from draft creation through shipping and cancellation, with real-time stock validation and professional document generation. Following the patterns outlined here will help you extend the system consistently and maintain performance and usability across all modules.
+The enhanced Filament admin panel provides a robust foundation for managing inventory, production, master data, and comprehensive delivery operations. With the comprehensive dashboard featuring DashboardStatsOverview, advanced external barang integration through DaftarBarangEksternal, enhanced warehouse stock management pages, authentication system, optimized navigation, and complete delivery management system with professional PDF generation, the system now offers superior visibility and control over all business operations. The new delivery management system provides complete workflow support from draft creation through shipping and cancellation, with real-time stock validation and professional document generation. The addition of 'Set Batch' modal dialogs in both delivery and stock opname view pages enhances traceability and reporting capabilities by allowing users to associate transactions with specific production batches. Following the patterns outlined here will help you extend the system consistently and maintain performance and usability across all modules.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
@@ -1165,6 +1225,12 @@ Auth --> Mobile["Mobile stacked layout"]
   - Integrate PDF generation for professional document output.
   - Implement proper stock validation and inventory movement tracking.
   - Provide relation managers for line items and related movements.
+- **For batch assignment functionality**:
+  - Implement 'Set Batch' modal dialogs following the pattern in ViewDelivery and ViewStockOpname.
+  - Use searchable select dropdowns with ProductionBatch::selectableOptions() for efficient batch selection.
+  - Provide immediate feedback notifications for success and error cases.
+  - Implement service layer methods for batch assignment with proper validation.
+  - Ensure batch assignment is restricted to draft records for data integrity.
 
 **Section sources**
 - [ItemResource.php:37-298](file://app/Filament/Resources/Items/ItemResource.php#L37-L298)
@@ -1181,3 +1247,6 @@ Auth --> Mobile["Mobile stacked layout"]
 - [AdminPanelProvider.php:82-107](file://app/Providers/Filament/AdminPanelProvider.php#L82-L107)
 - [Dashboard.php:7-15](file://app/Filament/Pages/Dashboard.php#L7-L15)
 - [AdminPanelProvider.php:61-66](file://app/Providers/Filament/AdminPanelProvider.php#L61-L66)
+- [ViewDelivery.php:107-145](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L107-L145)
+- [ViewStockOpname.php:76-114](file://app/Filament/Resources/StockOpnames/Pages/ViewStockOpname.php#L76-L114)
+- [ProductionBatch.php:71-115](file://app/Models/ProductionBatch.php#L71-L115)

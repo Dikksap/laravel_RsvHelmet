@@ -378,7 +378,7 @@ class ItemRequestApprovalTest extends TestCase
             ->count());
     }
 
-    public function test_approved_quantity_cannot_exceed_the_requested_quantity(): void
+    public function test_approved_quantity_can_exceed_the_requested_quantity(): void
     {
         $this->actingAs(User::factory()->create());
 
@@ -414,11 +414,21 @@ class ItemRequestApprovalTest extends TestCase
                     ],
                 ],
             ])
-            ->assertNotified('Permintaan gagal diproses');
+            ->assertHasNoActionErrors();
 
-        $this->assertSame(ItemRequest::STATUS_PENDING, $itemRequest->fresh()->status);
-        $this->assertSame(ItemRequestLine::APPROVAL_PENDING, $line->fresh()->approval_status);
-        $this->assertSame(0, InventoryMovement::query()->count());
+        $this->assertSame(ItemRequest::STATUS_COMPLETED, $itemRequest->fresh()->status);
+        $this->assertSame(ItemRequestLine::APPROVAL_APPROVED, $line->fresh()->approval_status);
+        $this->assertSame(5.0, (float) $line->fresh()->approved_quantity);
+
+        $this->assertSame(5.0, (float) InventoryBalance::query()
+            ->where('warehouse_id', $origin->getKey())
+            ->where('item_id', $item->getKey())
+            ->value('quantity_on_hand'));
+
+        $this->assertSame(5.0, (float) InventoryBalance::query()
+            ->where('warehouse_id', $destination->getKey())
+            ->where('item_id', $item->getKey())
+            ->value('quantity_on_hand'));
     }
 
     public function test_approval_fails_when_default_warehouses_are_not_configured(): void
