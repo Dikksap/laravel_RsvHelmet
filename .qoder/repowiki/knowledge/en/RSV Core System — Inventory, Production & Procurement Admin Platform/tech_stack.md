@@ -1,0 +1,1 @@
+Laravel 13.17+ with Filament v5 admin panel, Livewire, Tailwind CSS v4 + Vite, barryvdh/laravel-dompdf for PDF generation, mrpunyapal/filament-infinite-select and fibtegis/filament-infinite-scroll for table components, PHPUnit 12 for testing, Docker + Nginx + PHP-FPM + Supervisor for production.

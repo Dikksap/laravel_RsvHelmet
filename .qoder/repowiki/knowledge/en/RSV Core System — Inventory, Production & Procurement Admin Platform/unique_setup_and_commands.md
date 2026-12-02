@@ -1,0 +1,1 @@
+Run `composer run setup` to install dependencies, copy `.env.example`, generate app key, run migrations, then `npm install --ignore-scripts && npm run build`. Development server via `composer run dev` (artisan dev). Tests via `composer run test` which clears config before `php artisan test`.

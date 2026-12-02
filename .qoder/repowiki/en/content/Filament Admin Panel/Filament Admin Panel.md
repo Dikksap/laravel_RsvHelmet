@@ -3,6 +3,9 @@
 <cite>
 **Referenced Files in This Document**
 - [AdminPanelProvider.php](file://app/Providers/Filament/AdminPanelProvider.php)
+- [brand-logo.blade.php](file://resources/views/filament/partials/brand-logo.blade.php)
+- [auth-brand-panel.blade.php](file://resources/views/filament/partials/auth-brand-panel.blade.php)
+- [auth-lockup.blade.php](file://resources/views/filament/partials/auth-lockup.blade.php)
 - [Dashboard.php](file://app/Filament/Pages/Dashboard.php)
 - [DaftarBarangEksternal.php](file://app/Filament/Pages/DaftarBarangEksternal.php)
 - [daftar-barang-eksternal.blade.php](file://resources/views/filament/pages/daftar-barang-eksternal.blade.php)
@@ -53,12 +56,12 @@
 
 ## Update Summary
 **Changes Made**
-- Enhanced item request approval system with comprehensive over-approval support allowing approved quantities to exceed requested amounts
-- Implemented advanced inventory validation during transfer process with real-time stock availability checking
-- Added sophisticated bulk approval functionality that combines same items across multiple requests with intelligent quantity distribution
-- Updated approval schema to support partial approvals with detailed rejection notes and per-line decision tracking
-- Enhanced navigation badges showing pending request counts with warning colors for better visibility
-- Improved user experience with comprehensive form interfaces for approval workflows and real-time feedback notifications
+- Updated branding configuration from 'RSV Helmet' to 'RSV Core System' throughout the admin panel
+- Enhanced brand logo implementation with custom height and SVG assets for light/dark themes
+- Integrated new favicon using asset('images/brand/favicon.svg')
+- Updated authentication interface with branded logos instead of text-based branding
+- Modified theme CSS to support RSV Core System branding with proper logo variants
+- Updated all partial views to use new branding assets and terminology
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -73,10 +76,10 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document explains the comprehensive Filament admin panel implementation for inventory, production, master data, delivery management, and enhanced item request approval workflows. The system includes a complete authentication system, full CRUD resources for all business entities, custom pages for complex workflows, import/export functionality, custom form components, streamlined analytics widgets, and enhanced delivery management with professional document generation. The panel provides enhanced warehouse stock management with dedicated pages for per-warehouse stock viewing, inventory balance summaries, and stock card tracking. It also includes advanced external barang integration with batch synchronization capabilities, comprehensive delivery workflow management with stock movement tracking, and sophisticated item request approval system with over-approval scenarios and proper inventory validation during transfer processes.
+This document explains the comprehensive Filament admin panel implementation for inventory, production, master data, delivery management, and enhanced item request approval workflows. The system includes a complete authentication system with modern branding, full CRUD resources for all business entities, custom pages for complex workflows, import/export functionality, custom form components, streamlined analytics widgets, and enhanced delivery management with professional document generation. The panel provides enhanced warehouse stock management with dedicated pages for per-warehouse stock viewing, inventory balance summaries, and stock card tracking. It also includes advanced external barang integration with batch synchronization capabilities, comprehensive delivery workflow management with stock movement tracking, and sophisticated item request approval system with over-approval scenarios and proper inventory validation during transfer processes. The system features a complete branding overhaul from 'RSV Helmet' to 'RSV Core System' with custom logos, favicon integration, and professional authentication interfaces.
 
 ## Project Structure
-The admin panel is configured through a single provider that registers navigation groups, discovers resources and widgets, mounts custom pages, and applies theme and middleware. Resources are organized by domain under Filament/Resources with associated Pages and RelationManagers. Custom form components live under Filament/Forms/Components, and dashboard widgets under Filament/Widgets. The system includes specialized warehouse management pages under Filament/Pages for enhanced inventory control, external barang integration, comprehensive delivery management with PDF generation capabilities, and advanced item request approval workflows. Styling is centralized in a Vite-managed CSS file.
+The admin panel is configured through a single provider that registers navigation groups, discovers resources and widgets, mounts custom pages, and applies theme and middleware. Resources are organized by domain under Filament/Resources with associated Pages and RelationManagers. Custom form components live under Filament/Forms/Components, and dashboard widgets under Filament/Widgets. The system includes specialized warehouse management pages under Filament/Pages for enhanced inventory control, external barang integration, comprehensive delivery management with PDF generation capabilities, and advanced item request approval workflows. Styling is centralized in a Vite-managed CSS file with comprehensive branding support.
 
 ```mermaid
 graph TB
@@ -88,6 +91,10 @@ Provider --> DiscoverWidgets["Discover Widgets"]
 Provider --> Theme["Vite Theme<br/>admin/theme.css"]
 Provider --> Middleware["Middleware Stack"]
 Provider --> DeliveryRoutes["Delivery PDF Routes"]
+Provider --> Branding["Branding Configuration<br/>RSV Core System Logo & Favicon"]
+Branding --> Logo["Custom Brand Logo<br/>1.75rem Height"]
+Branding --> Favicon["Favicon Integration<br/>images/brand/favicon.svg"]
+Branding --> AuthPartial["Auth Branding Partials<br/>Logo Variants"]
 DashboardPage["Simplified Dashboard Page"] --> EssentialWidgets["Essential Widgets<br/>DashboardStatsOverview, OutOfStockItemsTable, RecentMovementsTable"]
 ExternalBarangIntegration["External Barang Integration"] --> DaftarBarangEksternal["Enhanced DaftarBarangEksternal Page"]
 DeliveryManagement["Delivery Management System"] --> DeliveryResource["Delivery Resource & Pages"]
@@ -105,15 +112,9 @@ ApprovalSchema --> BulkApproval["Bulk Approval with Quantity Distribution"]
 
 **Diagram sources**
 - [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
-- [Dashboard.php:7-15](file://app/Filament/Pages/Dashboard.php#L7-L15)
-- [DaftarBarangEksternal.php:34-50](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L50)
-- [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
-- [ItemResource.php:261-278](file://app/Filament/Resources/Items/ItemResource.php#L261-L278)
-- [BomBuilder.php:26-42](file://app/Filament/Pages/BomBuilder.php#L26-L42)
-- [WarehouseStock.php:15-29](file://app/Filament/Pages/WarehouseStock.php#L15-L29)
-- [DeliveryResource.php:34-44](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L34-L44)
-- [DeliveryService.php:15-32](file://app/Services/DeliveryService.php#L15-L32)
-- [ItemRequestResource.php:274-329](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L274-L329)
+- [brand-logo.blade.php:1-20](file://resources/views/filament/partials/brand-logo.blade.php#L1-L20)
+- [auth-brand-panel.blade.php:1-31](file://resources/views/filament/partials/auth-brand-panel.blade.php#L1-L31)
+- [auth-lockup.blade.php:1-17](file://resources/views/filament/partials/auth-lockup.blade.php#L1-L17)
 
 **Section sources**
 - [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
@@ -121,8 +122,10 @@ ApprovalSchema --> BulkApproval["Bulk Approval with Quantity Distribution"]
 ## Core Components
 - Panel configuration and registration:
   - Default panel id and path, login page, primary color, Vite theme, SPA mode, relation manager behavior, navigation groups, discovery of resources/pages/widgets, registered widgets, render hooks, and middleware stack.
+  - **Updated Branding**: Configured brand name as 'RSV Core System', custom brand logo height of 1.75rem, and integrated new favicon using asset('images/brand/favicon.svg').
 - Authentication system:
-  - Custom login page with branding integration and lockup partials.
+  - Custom login page with modern branding integration using SVG logos instead of text-based branding.
+  - **Enhanced Branding**: Uses brand-logo partial with light/dark variants and auth-brand-panel partials for professional authentication experience.
 - **Enhanced Dashboard with Stats Overview**:
   - Comprehensive statistics dashboard showing total items, daily transactions, running batches, and pending requests with direct navigation links.
 - **Enhanced External Barang Integration**:
@@ -159,6 +162,9 @@ ApprovalSchema --> BulkApproval["Bulk Approval with Quantity Distribution"]
 
 **Section sources**
 - [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
+- [brand-logo.blade.php:1-20](file://resources/views/filament/partials/brand-logo.blade.php#L1-L20)
+- [auth-brand-panel.blade.php:1-31](file://resources/views/filament/partials/auth-brand-panel.blade.php#L1-L31)
+- [auth-lockup.blade.php:1-17](file://resources/views/filament/partials/auth-lockup.blade.php#L1-L17)
 - [Dashboard.php:7-15](file://app/Filament/Pages/Dashboard.php#L7-L15)
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
 - [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
@@ -179,8 +185,8 @@ ApprovalSchema --> BulkApproval["Bulk Approval with Quantity Distribution"]
 
 ## Architecture Overview
 The admin panel follows a layered structure:
-- Provider layer configures the panel, navigation, discovery, widgets, and middleware.
-- Authentication layer provides secure access with custom branding.
+- Provider layer configures the panel, navigation, discovery, widgets, and middleware with comprehensive branding support.
+- Authentication layer provides secure access with modern branded interfaces using SVG logos and professional styling.
 - Pages provide custom UI beyond standard CRUD, such as the enhanced dashboard, external barang integration, BOM builder, enhanced warehouse stock management interfaces, comprehensive delivery management, and advanced item request approval workflows.
 - Resources encapsulate model-specific forms, tables, filters, actions, and relations.
 - Services handle complex business logic with transactional integrity including sophisticated approval workflows and inventory validation.
@@ -191,11 +197,32 @@ The admin panel follows a layered structure:
 classDiagram
 class AdminPanelProvider {
 +panel(panel)
++brandName()
++brandLogo()
++brandLogoHeight()
++favicon()
 }
 class AuthSystem {
 +Login()
 +branding()
 +lockup()
++brandLogo()
+}
+class BrandLogo {
++onLight()
++onDark()
++assetPath()
+}
+class AuthBrandPanel {
++brandMark()
++brandName()
++features()
++copyright()
+}
+class AuthLockup {
++markOnLight()
++markOnDark()
++cardName()
 }
 class Dashboard {
 +getColumns()
@@ -346,6 +373,9 @@ class BomBuilder {
 AdminPanelProvider --> Dashboard : "registers"
 AdminPanelProvider --> DashboardStatsOverview : "registers widget"
 AdminPanelProvider --> AuthSystem : "configures"
+AdminPanelProvider --> BrandLogo : "uses"
+AdminPanelProvider --> AuthBrandPanel : "renders"
+AdminPanelProvider --> AuthLockup : "renders"
 AdminPanelProvider --> DaftarBarangEksternal : "discovers"
 AdminPanelProvider --> DeliveryResource : "discovers"
 AdminPanelProvider --> ItemRequestResource : "discovers"
@@ -385,6 +415,9 @@ InventoryBalanceSummary --> WarehouseStock : "links to"
 
 **Diagram sources**
 - [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
+- [brand-logo.blade.php:1-20](file://resources/views/filament/partials/brand-logo.blade.php#L1-L20)
+- [auth-brand-panel.blade.php:1-31](file://resources/views/filament/partials/auth-brand-panel.blade.php#L1-L31)
+- [auth-lockup.blade.php:1-17](file://resources/views/filament/partials/auth-lockup.blade.php#L1-L17)
 - [Dashboard.php:7-15](file://app/Filament/Pages/Dashboard.php#L7-L15)
 - [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
@@ -420,6 +453,11 @@ InventoryBalanceSummary --> WarehouseStock : "links to"
 
 ### Panel Configuration and Navigation
 - The panel sets default id/path, login page, primary color, Vite theme, SPA mode, and disables read-only relation managers on resource view pages by default.
+- **Updated Branding Configuration**: 
+  - Brand name set to 'RSV Core System' replacing previous 'RSV Helmet' branding
+  - Custom brand logo implemented with 1.75rem height for optimal display
+  - Favicon integrated using asset('images/brand/favicon.svg') for consistent branding
+  - Brand logo uses SVG assets with light/dark variants for different contexts
 - Navigation groups: Gudang, Permintaan Barang, Produksi, **Pengiriman**, Integrasi Eksternal, Data Master (all collapsible).
 - **Enhanced navigation items**: Added "Halaman Utama" (Main Page) navigation item with external link icon pointing to the main application URL.
 - Discovery: resources, pages, and widgets are auto-discovered; specific widgets are explicitly registered including the new DashboardStatsOverview.
@@ -430,7 +468,10 @@ InventoryBalanceSummary --> WarehouseStock : "links to"
 ```mermaid
 flowchart TD
 Start([Panel Boot]) --> Config["Set id, path, login, colors, theme, SPA"]
-Config --> Nav["Define navigation groups"]
+Config --> Branding["Configure Branding<br/>RSV Core System"]
+Branding --> Logo["Set brand logo<br/>1.75rem height"]
+Branding --> Favicon["Set favicon<br/>images/brand/favicon.svg"]
+Logo --> Nav["Define navigation groups"]
 Nav --> NavItems["Add Halaman Utama navigation item"]
 NavItems --> DeliveryRoutes["Register delivery PDF routes"]
 DeliveryRoutes --> Discover["Discover resources/pages/widgets"]
@@ -447,12 +488,17 @@ Middleware --> End([Ready])
 - [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
 
 ### Authentication System
-- Custom login page integrated with branding and lockup partials.
+- **Updated**: Custom login page integrated with modern branding and professional lockup partials.
+- **Enhanced Branding**: Now uses SVG logos instead of text-based branding with light/dark variants for different contexts.
+- **Professional Interface**: Features brand mark, company name display, feature list, and copyright information.
 - Authentication middleware ensures secure access to all admin features.
-- Branding elements include company logo, lockup mark, and feature list display.
+- Branding elements include company logo, lockup mark, and feature list display with responsive design.
 
 **Section sources**
 - [AdminPanelProvider.php:82-107](file://app/Providers/Filament/AdminPanelProvider.php#L82-L107)
+- [brand-logo.blade.php:1-20](file://resources/views/filament/partials/brand-logo.blade.php#L1-L20)
+- [auth-brand-panel.blade.php:1-31](file://resources/views/filament/partials/auth-brand-panel.blade.php#L1-L31)
+- [auth-lockup.blade.php:1-17](file://resources/views/filament/partials/auth-lockup.blade.php#L1-L17)
 
 ### Enhanced Dashboard with Stats Overview
 - **Updated**: Now provides comprehensive statistics dashboard with key business metrics.
@@ -1142,6 +1188,7 @@ Widget-->>User : Render table with limited results
 ## Dependency Analysis
 - Provider depends on:
   - Auth Login page, Dashboard page, multiple widgets including DashboardStatsOverview, navigation groups, render hooks, and middleware.
+  - **Updated Branding Dependencies**: Brand logo partials, auth brand panel partials, and auth lockup partials for modern branding.
 - Resources depend on:
   - Models, services (e.g., StockMovementService), custom components (InfiniteSelect), and related relation managers.
 - **Enhanced external barang integration depends on**:
@@ -1176,6 +1223,7 @@ Provider["AdminPanelProvider"] --> Widgets["Essential Widgets<br/>DashboardStats
 Provider --> Pages["Pages"]
 Provider --> Resources["Resources"]
 Provider --> DeliveryRoutes["Delivery PDF Routes"]
+Provider --> Branding["Branding Assets<br/>Logos, Favicon, Partials"]
 Pages --> ExternalBarang["Enhanced External Barang Integration"]
 ExternalBarang --> ApiServices["ExternalBarangApiService, ExternalBarangSyncService"]
 ExternalBarang --> ExternalModels["ExternalItemMapping, ExternalSyncedBarang"]
@@ -1195,10 +1243,14 @@ Resources --> Components["Custom Components"]
 Widgets --> Models
 Pages --> Models
 Pages --> Services
+Branding --> BrandAssets["SVG Logos<br/>Light/Dark Variants"]
 ```
 
 **Diagram sources**
 - [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
+- [brand-logo.blade.php:1-20](file://resources/views/filament/partials/brand-logo.blade.php#L1-L20)
+- [auth-brand-panel.blade.php:1-31](file://resources/views/filament/partials/auth-brand-panel.blade.php#L1-L31)
+- [auth-lockup.blade.php:1-17](file://resources/views/filament/partials/auth-lockup.blade.php#L1-L17)
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
 - [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
 - [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
@@ -1217,6 +1269,9 @@ Pages --> Services
 
 **Section sources**
 - [AdminPanelProvider.php:31-110](file://app/Providers/Filament/AdminPanelProvider.php#L31-L110)
+- [brand-logo.blade.php:1-20](file://resources/views/filament/partials/brand-logo.blade.php#L1-L20)
+- [auth-brand-panel.blade.php:1-31](file://resources/views/filament/partials/auth-brand-panel.blade.php#L1-L31)
+- [auth-lockup.blade.php:1-17](file://resources/views/filament/partials/auth-lockup.blade.php#L1-L17)
 - [DaftarBarangEksternal.php:34-464](file://app/Filament/Pages/DaftarBarangEksternal.php#L34-L464)
 - [DashboardStatsOverview.php:16-47](file://app/Filament/Widgets/DashboardStatsOverview.php#L16-L47)
 - [DeliveryResource.php:30-225](file://app/Filament/Resources/Deliveries/DeliveryResource.php#L30-L225)
@@ -1262,8 +1317,10 @@ Pages --> Services
   - Bulk approval operations use intelligent grouping and distribution algorithms to minimize database operations.
   - Real-time stock availability checking uses optimized queries with proper indexing.
   - Transactional processing ensures data consistency while minimizing lock contention.
-
-[No sources needed since this section provides general guidance]
+- **Branding optimization**:
+  - SVG logos provide scalable graphics with minimal bandwidth usage.
+  - Asset caching for brand images and favicons improves load times.
+  - Conditional logo loading based on theme reduces unnecessary resource loading.
 
 ## Troubleshooting Guide
 - InfiniteSelect not loading options:
@@ -1315,6 +1372,12 @@ Pages --> Services
   - Partial approval status not reflecting: Verify resolveStatus logic and check line-level approval statuses.
   - Rejection notes not saving: Check validation rules and textarea field configuration in approval schema.
   - Settings configuration errors: Verify warehouse_id and destination_warehouse_id are properly set in ItemRequestSetting.
+- **Branding troubleshooting**:
+  - Logo not displaying: Verify SVG files exist in public/images/brand directory and asset paths are correct.
+  - Favicon not showing: Check asset('images/brand/favicon.svg') path and ensure file exists.
+  - Brand name not updating: Verify brandName('RSV Core System') configuration in AdminPanelProvider.
+  - Auth branding issues: Check partial views for proper asset references and CSS classes.
+  - Dark/light theme logo switching: Verify CSS classes rsv-brand-on-light and rsv-brand-on-dark are properly applied.
 
 **Section sources**
 - [InfiniteSelect.php:16-41](file://app/Filament/Forms/Components/InfiniteSelect.php#L16-L41)
@@ -1336,24 +1399,27 @@ Pages --> Services
 - [StockOpnameService.php:144-162](file://app/Services/StockOpnameService.php#L144-L162)
 - [ItemRequestResource.php:274-446](file://app/Filament/Resources/ItemRequests/ItemRequestResource.php#L274-L446)
 - [ItemRequestService.php:22-254](file://app/Services/ItemRequestService.php#L22-L254)
+- [brand-logo.blade.php:1-20](file://resources/views/filament/partials/brand-logo.blade.php#L1-L20)
+- [auth-brand-panel.blade.php:1-31](file://resources/views/filament/partials/auth-brand-panel.blade.php#L1-L31)
+- [auth-lockup.blade.php:1-17](file://resources/views/filament/partials/auth-lockup.blade.php#L1-L17)
 
 ## Conclusion
-The enhanced Filament admin panel provides a robust foundation for managing inventory, production, master data, and comprehensive delivery operations. With the comprehensive dashboard featuring DashboardStatsOverview, advanced external barang integration through DaftarBarangEksternal, enhanced warehouse stock management pages, authentication system, optimized navigation, complete delivery management system with professional PDF generation, and sophisticated item request approval system with over-approval support, the system now offers superior visibility and control over all business operations. The new delivery management system provides complete workflow support from draft creation through shipping and cancellation, with real-time stock validation and professional document generation. The enhanced item request approval system supports over-approval scenarios with proper inventory validation during transfer processes, sophisticated bulk approval with intelligent quantity distribution, and comprehensive status tracking. Following the patterns outlined here will help you extend the system consistently and maintain performance and usability across all modules.
-
-[No sources needed since this section summarizes without analyzing specific files]
+The enhanced Filament admin panel provides a robust foundation for managing inventory, production, master data, and comprehensive delivery operations. With the comprehensive dashboard featuring DashboardStatsOverview, advanced external barang integration through DaftarBarangEksternal, enhanced warehouse stock management pages, authentication system with modern branding, optimized navigation, complete delivery management system with professional PDF generation, and sophisticated item request approval system with over-approval support, the system now offers superior visibility and control over all business operations. The new delivery management system provides complete workflow support from draft creation through shipping and cancellation, with real-time stock validation and professional document generation. The enhanced item request approval system supports over-approval scenarios with proper inventory validation during transfer processes, sophisticated bulk approval with intelligent quantity distribution, and comprehensive status tracking. The complete branding overhaul from 'RSV Helmet' to 'RSV Core System' includes custom SVG logos, favicon integration, and professional authentication interfaces that enhance the overall user experience. Following the patterns outlined here will help you extend the system consistently and maintain performance and usability across all modules.
 
 ## Appendices
 
 ### Styling Customization and Responsive Design
 - Theme entry point:
   - Vite theme file imports base Filament theme and defines custom styles for sidebar, topbar, auth pages, and responsive breakpoints.
+  - **Updated Branding Styles**: Enhanced CSS for RSV Core System branding with proper logo variants and responsive design.
 - Sidebar:
   - Dark gradient background, active item highlight with accent color, typography adjustments.
+  - **Updated Logo Support**: Enhanced CSS for brand logo display with light/dark variants and proper sizing.
 - Topbar:
   - Glassmorphism effect, hover states, user menu styling.
 - Auth pages:
   - Split layout on desktop with branded left panel and centered card on right.
-  - Lockup mark, headings, input/button styling, and feature list.
+  - **Updated Branding**: Modern lockup mark, headings, input/button styling, and feature list with SVG logos.
 - Responsive considerations:
   - Grid layout for auth pages at min-width 1024px.
   - Adaptive padding and font sizes using clamp and media queries.
@@ -1363,15 +1429,18 @@ flowchart TD
 CSS["admin/theme.css"] --> Sidebar["Sidebar styles"]
 CSS --> Topbar["Topbar styles"]
 CSS --> Auth["Auth page styles"]
+CSS --> Branding["Branding styles"]
+Branding --> Logo["Logo variants<br/>light/dark"]
+Branding --> Favicon["Favicon support"]
 Auth --> Desktop["Desktop split layout"]
 Auth --> Mobile["Mobile stacked layout"]
 ```
 
 **Diagram sources**
-- [theme.css:1-489](file://resources/css/filament/admin/theme.css#L1-L489)
+- [theme.css:1-784](file://resources/css/filament/admin/theme.css#L1-L784)
 
 **Section sources**
-- [theme.css:1-489](file://resources/css/filament/admin/theme.css#L1-L489)
+- [theme.css:1-784](file://resources/css/filament/admin/theme.css#L1-L784)
 
 ### Guidelines for Adding New Resources
 - Create a Resource class under Filament/Resources/{Domain}/{Entity}Resource.php.
@@ -1393,6 +1462,7 @@ Auth --> Mobile["Mobile stacked layout"]
   - Extend the custom login page for additional branding requirements.
   - Configure render hooks for consistent branding across all auth pages.
   - Test middleware stack to ensure proper security and session handling.
+  - **Updated Branding**: Use SVG logos instead of text-based branding and implement light/dark variants.
 - **For dashboard customization**:
   - Keep dashboard simple with essential widgets only.
   - Use single-column layout for better mobile responsiveness.
@@ -1425,6 +1495,14 @@ Auth --> Mobile["Mobile stacked layout"]
   - Implement comprehensive status tracking with partial approval support.
   - Use database locking and transactions for concurrent access safety.
   - Provide navigation badges showing pending approval counts for better visibility.
+- **For branding customization**:
+  - Update brandName in AdminPanelProvider to reflect new company name.
+  - Implement custom brandLogo with SVG assets for optimal scaling.
+  - Set brandLogoHeight for consistent logo sizing across the interface.
+  - Integrate favicon using asset() helper for proper caching.
+  - Update partial views (brand-logo, auth-brand-panel, auth-lockup) with new branding assets.
+  - Ensure CSS supports light/dark theme variants for logos.
+  - Test branding across all authentication flows and panel contexts.
 
 **Section sources**
 - [ItemResource.php:37-298](file://app/Filament/Resources/Items/ItemResource.php#L37-L298)
@@ -1445,3 +1523,6 @@ Auth --> Mobile["Mobile stacked layout"]
 - [ViewDelivery.php:107-145](file://app/Filament/Resources/Deliveries/Pages/ViewDelivery.php#L107-L145)
 - [ViewStockOpname.php:76-114](file://app/Filament/Resources/StockOpnames/Pages/ViewStockOpname.php#L76-L114)
 - [ProductionBatch.php:71-115](file://app/Models/ProductionBatch.php#L71-L115)
+- [brand-logo.blade.php:1-20](file://resources/views/filament/partials/brand-logo.blade.php#L1-L20)
+- [auth-brand-panel.blade.php:1-31](file://resources/views/filament/partials/auth-brand-panel.blade.php#L1-L31)
+- [auth-lockup.blade.php:1-17](file://resources/views/filament/partials/auth-lockup.blade.php#L1-L17)

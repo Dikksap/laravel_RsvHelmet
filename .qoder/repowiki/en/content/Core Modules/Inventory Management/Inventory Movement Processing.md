@@ -4,11 +4,12 @@
 **Referenced Files in This Document**   
 - [InventoryMovement.php](file://app/Models/InventoryMovement.php)
 - [StockMovementService.php](file://app/Services/StockMovementService.php)
+- [InventoryMovementResource.php](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php)
+- [CreateInventoryMovement.php](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php)
 - [Delivery.php](file://app/Models/Delivery.php)
 - [DeliveryService.php](file://app/Services/DeliveryService.php)
 - [2026_11_27_000003_add_delivery_id_to_inventory_movements_table.php](file://database/migrations/2026_11_27_000003_add_delivery_id_to_inventory_movements_table.php)
 - [Vendor.php](file://app/Models/Vendor.php)
-- [InventoryMovementResource.php](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php)
 - [InventoryBalanceResource.php](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php)
 - [StockCard.php](file://app/Filament/Pages/StockCard.php)
 - [ListInventoryMovements.php](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php)
@@ -27,15 +28,20 @@
 
 ## Update Summary
 **Changes Made**   
+- **Added multi-item transaction capabilities with repeater-based UI for bulk item entry**
+- **Enhanced model with multiItemTypes() and supportsMultipleItems() methods for type validation**
+- **Implemented recordMany() method in StockMovementService for processing multiple items in single transactions**
+- **Updated form logic to conditionally show repeater interface based on transaction type support**
+- **Added comprehensive testing for multi-item functionality including duplicate row merging and stock validation**
 - Enhanced production batch integration with automatic material consumption and external API support
 - Added comprehensive bulk transfer actions for multiple items across different warehouses
 - Improved filtering capabilities for inventory movements and stock cards
 - Added component consumption preview and material shortage validation
 - Enhanced external production output integration with batch and variant selection
-- **Added vendor tracking for purchase transactions with foreign key relationship and restrictive delete behavior**
-- **Implemented conditional form visibility for incoming purchase types with vendor field**
-- **Added delivery_id foreign key relationship for traceability between inventory movements and their originating deliveries**
-- **Added comprehensive batch editing functionality including bulk editing for production batches, individual record editing page, and enhanced service layer methods for batch management**
+- Added vendor tracking for purchase transactions with foreign key relationship and restrictive delete behavior
+- Implemented conditional form visibility for incoming purchase types with vendor field
+- Added delivery_id foreign key relationship for traceability between inventory movements and their originating deliveries
+- Added comprehensive batch editing functionality including bulk editing for production batches, individual record editing page, and enhanced service layer methods for batch management
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -43,27 +49,29 @@
 3. [Core Components](#core-components)
 4. [Architecture Overview](#architecture-overview)
 5. [Detailed Component Analysis](#detailed-component-analysis)
-6. [Delivery Traceability Integration](#delivery-traceability-integration)
-7. [Vendor Tracking Integration](#vendor-tracking-integration)
-8. [Production Batch Integration](#production-batch-integration)
-9. [Batch Editing Functionality](#batch-editing-functionality)
-10. [Bulk Transfer Operations](#bulk-transfer-operations)
-11. [Enhanced Filtering Capabilities](#enhanced-filtering-capabilities)
-12. [Dependency Analysis](#dependency-analysis)
-13. [Performance Considerations](#performance-considerations)
-14. [Troubleshooting Guide](#troubleshooting-guide)
-15. [Conclusion](#conclusion)
+6. [Multi-Item Transaction System](#multi-item-transaction-system)
+7. [Repeater-Based Bulk Entry Interface](#repeater-based-bulk-entry-interface)
+8. [Delivery Traceability Integration](#delivery-traceability-integration)
+9. [Vendor Tracking Integration](#vendor-tracking-integration)
+10. [Production Batch Integration](#production-batch-integration)
+11. [Batch Editing Functionality](#batch-editing-functionality)
+12. [Bulk Transfer Operations](#bulk-transfer-operations)
+13. [Enhanced Filtering Capabilities](#enhanced-filtering-capabilities)
+14. [Dependency Analysis](#dependency-analysis)
+15. [Performance Considerations](#performance-considerations)
+16. [Troubleshooting Guide](#troubleshooting-guide)
+17. [Conclusion](#conclusion)
 
 ## Introduction
-This document explains how inventory movement processing works in the system. It focuses on the `InventoryMovement` model, which records every stock transaction, and the `StockMovementService`, which validates, creates, and processes movements such as purchases, production output, material consumption, warehouse transfers, adjustments, deletions, and delivery-related transactions. The system now features enhanced production batch integration with automatic material consumption, comprehensive bulk transfer operations, improved filtering capabilities, vendor tracking for purchase transactions, delivery traceability for complete supply chain visibility, and comprehensive batch editing functionality for efficient production batch management.
+This document explains how inventory movement processing works in the system. It focuses on the `InventoryMovement` model, which records every stock transaction, and the `StockMovementService`, which validates, creates, and processes movements such as purchases, production output, material consumption, warehouse transfers, adjustments, deletions, and delivery-related transactions. The system now features enhanced multi-item transaction capabilities with repeater-based UI for bulk item entry, sophisticated production batch integration with automatic material consumption, comprehensive bulk transfer operations, improved filtering capabilities, vendor tracking for purchase transactions, delivery traceability for complete supply chain visibility, and comprehensive batch editing functionality for efficient production batch management.
 
 ## Project Structure
 The inventory movement domain is implemented across:
-- A core Eloquent model for movement records with enhanced relationships including delivery and vendor tracking.
-- A service layer that encapsulates business rules, balance updates, and complex workflows.
+- A core Eloquent model for movement records with enhanced relationships including delivery and vendor tracking, plus multi-item type support.
+- A service layer that encapsulates business rules, balance updates, complex workflows, and multi-item processing capabilities.
 - Database migrations defining the movement schema and foreign key relationships with proper constraints.
-- Filament resources providing user-facing forms, tables, filters, and conditional field visibility.
-- Feature tests validating movement behavior, delivery traceability, vendor tracking, transfers, production consumption, UI flows, and batch editing operations.
+- Filament resources providing user-facing forms, tables, filters, conditional field visibility, and repeater-based bulk entry interfaces.
+- Feature tests validating movement behavior, delivery traceability, vendor tracking, transfers, production consumption, UI flows, batch editing operations, and multi-item transaction scenarios.
 
 ```mermaid
 graph TB
@@ -82,6 +90,7 @@ ExternalAPI["External API Integration"] --> Service
 DeliveryService["DeliveryService"] --> Movement
 BatchEditing["Batch Editing Interface"] --> Service
 BatchRequirementService["BatchRequirementService"] --> ProductionBatch
+RepeaterUI["Repeater-Based Multi-Entry UI"] --> Service
 ```
 
 **Diagram sources**
@@ -92,14 +101,14 @@ BatchRequirementService["BatchRequirementService"] --> ProductionBatch
 - [BatchRequirementService.php:8-14](file://app/Services/BatchRequirementService.php#L8-L14)
 
 **Section sources**
-- [InventoryMovement.php:1-212](file://app/Models/InventoryMovement.php#L1-L212)
-- [StockMovementService.php:1-453](file://app/Services/StockMovementService.php#L1-L453)
-- [InventoryMovementResource.php:1-679](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L1-L679)
+- [InventoryMovement.php:1-234](file://app/Models/InventoryMovement.php#L1-L234)
+- [StockMovementService.php:1-581](file://app/Services/StockMovementService.php#L1-L581)
+- [InventoryMovementResource.php:1-713](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L1-L713)
 - [InventoryBalanceResource.php:1-445](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L1-L445)
 
 ## Core Components
-- `InventoryMovement`: Represents a single stock change with type, item, warehouse, quantity, timestamps, references, optional links to production batches, stock opnames, item requests, parent movements, transfer groups, vendors for purchase tracking, and deliveries for outbound traceability.
-- `StockMovementService`: Encapsulates validation, creation, transfer logic, production output handling, batch operations, reversal, safe deletion, and batch editing functionality.
+- `InventoryMovement`: Represents a single stock change with type, item, warehouse, quantity, timestamps, references, optional links to production batches, stock opnames, item requests, parent movements, transfer groups, vendors for purchase tracking, and deliveries for outbound traceability. Now includes multi-item type support through `multiItemTypes()` and `supportsMultipleItems()` methods.
+- `StockMovementService`: Encapsulates validation, creation, transfer logic, production output handling, batch operations, reversal, safe deletion, batch editing functionality, and multi-item processing through `recordMany()` method.
 - `DeliveryService`: Manages delivery lifecycle and creates inventory movements with delivery traceability.
 - `InventoryBalance`: Tracks current stock per item and warehouse; updated atomically by the service.
 - `ProductionBatch`: Provides batch context for production output and material warehouse selection.
@@ -118,6 +127,8 @@ Key responsibilities:
 - Track purchase transactions with vendor information and restrict inactive vendor selection.
 - Maintain delivery traceability through foreign key relationships for complete outbound shipment tracking.
 - Provide batch editing functionality for efficient production batch management without changing stock quantities.
+- **Process multiple items in single transactions with automatic aggregation and validation**.
+- **Support repeater-based UI for bulk item entry with dynamic form fields**.
 
 **Section sources**
 - [InventoryMovement.php:13-100](file://app/Models/InventoryMovement.php#L13-L100)
@@ -127,7 +138,7 @@ Key responsibilities:
 - [BatchRequirementService.php:8-61](file://app/Services/BatchRequirementService.php#L8-L61)
 
 ## Architecture Overview
-The movement lifecycle flows through the Filament resource into the service, which persists an `InventoryMovement` and updates `InventoryBalance`. Purchase transactions include vendor attribution, while delivery shipments create outbound movements linked to the originating delivery. Production output may create additional child movements for material consumption. Transfers create paired out/in movements grouped by UUID. Bulk transfers handle multiple items efficiently. Deletion reverses deltas and removes related movements. Batch editing allows updating production batch associations without affecting stock quantities.
+The movement lifecycle flows through the Filament resource into the service, which persists an `InventoryMovement` and updates `InventoryBalance`. Purchase transactions include vendor attribution, while delivery shipments create outbound movements linked to the originating delivery. Production output may create additional child movements for material consumption. Transfers create paired out/in movements grouped by UUID. Bulk transfers handle multiple items efficiently. Deletion reverses deltas and removes related movements. Batch editing allows updating production batch associations without affecting stock quantities. Multi-item transactions process multiple items in a single operation with automatic aggregation and validation.
 
 ```mermaid
 sequenceDiagram
@@ -136,19 +147,28 @@ participant Resource as "InventoryMovementResource"
 participant EditPage as "EditInventoryMovement"
 participant DeliveryService as "DeliveryService"
 participant BulkAction as "Bulk Transfer Action"
+participant CreatePage as "CreateInventoryMovement"
 participant Service as "StockMovementService"
 participant DB as "Database"
 participant Balance as "InventoryBalance"
 participant Movement as "InventoryMovement"
 participant Delivery as "Delivery"
 participant Vendor as "Vendor"
-User->>Resource : Submit movement form
-Resource->>Service : record(attributes)
+User->>Resource : Submit movement form (single or multi-item)
+Resource->>CreatePage : Process form data
+alt Multi-item transaction
+CreatePage->>Service : recordMany(attributes)
 Service->>DB : Start transaction
-Service->>Movement : Create movement with vendor (if purchase)
-Service->>Balance : Apply delta (incoming/outgoing)
-Balance-->>Service : Updated balance
-Service-->>Resource : Movement instance
+Service->>Movement : Create multiple movements
+Service->>Balance : Apply deltas for all items
+Service-->>CreatePage : Array of movements
+else Single item transaction
+CreatePage->>Service : record(attributes)
+Service->>DB : Start transaction
+Service->>Movement : Create single movement
+Service->>Balance : Apply delta
+Service-->>CreatePage : Movement instance
+end
 User->>EditPage : Edit batch association
 EditPage->>Service : updateBatch(movementIds, batchId)
 Service->>Movement : Update production_batch_id only
@@ -167,12 +187,12 @@ Service-->>BulkAction : Results summary
 - [InventoryBalanceResource.php:230-419](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L230-L419)
 - [StockMovementService.php:23-60](file://app/Services/StockMovementService.php#L23-L60)
 - [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
-- [EditInventoryMovement.php:63-75](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L63-L75)
+- [CreateInventoryMovement.php:22-70](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L22-L70)
 
 ## Detailed Component Analysis
 
 ### InventoryMovement Model
-The model defines movement types, direction helpers, labels, and relationships including delivery and vendor tracking.
+The model defines movement types, direction helpers, labels, and relationships including delivery and vendor tracking. Now includes multi-item type support methods.
 
 - Movement types:
   - Incoming: purchase, production output, transfer-in, adjustment-in.
@@ -186,6 +206,9 @@ The model defines movement types, direction helpers, labels, and relationships i
   - Belongs to item, warehouse, production batch, stock opname, item request, creator user, vendor, and delivery.
   - Parent-child relationship via `parent_movement_id` for automatic material consumption lines.
   - Transfer grouping via `transfer_group_id`.
+- **Multi-item support**:
+  - `multiItemTypes()` returns array of transaction types that support multiple items.
+  - `supportsMultipleItems(?string $type)` validates if a transaction type supports multi-item processing.
 
 ```mermaid
 classDiagram
@@ -211,6 +234,8 @@ class InventoryMovement {
 +getSignedQuantityAttribute() float
 +scopeIncoming(query) void
 +scopeOutgoing(query) void
++multiItemTypes() array
++supportsMultipleItems(type) bool
 }
 class Item
 class Warehouse
@@ -233,11 +258,11 @@ InventoryMovement --> InventoryMovement : "parentMovement / childMovements"
 
 **Diagram sources**
 - [InventoryMovement.php:28-100](file://app/Models/InventoryMovement.php#L28-L100)
-- [InventoryMovement.php:105-211](file://app/Models/InventoryMovement.php#L105-L211)
+- [InventoryMovement.php:105-233](file://app/Models/InventoryMovement.php#L105-L233)
 
 **Section sources**
 - [InventoryMovement.php:33-50](file://app/Models/InventoryMovement.php#L33-L50)
-- [InventoryMovement.php:105-211](file://app/Models/InventoryMovement.php#L105-L211)
+- [InventoryMovement.php:105-233](file://app/Models/InventoryMovement.php#L105-L233)
 
 ### StockMovementService Methods
 
@@ -271,6 +296,40 @@ TxCommit --> ReturnMovement["Return movement"]
 
 **Section sources**
 - [StockMovementService.php:23-60](file://app/Services/StockMovementService.php#L23-L60)
+
+#### Multi-Item Transaction Processing
+- Processes multiple items in a single transaction with shared attributes.
+- Aggregates duplicate item rows into single quantities.
+- Validates sufficient stock for all items before committing.
+- Creates separate movements for each unique item.
+- Supports production output with automatic component consumption.
+- Excludes transfer and delivery types from multi-item processing.
+
+Validation rules:
+- At least one valid item with positive quantity required.
+- All items must have sufficient stock for outgoing transactions.
+- Duplicate item rows are automatically merged and summed.
+
+```mermaid
+flowchart TD
+Start(["recordMany(attributes)"]) --> ValidateType["Validate transaction type"]
+ValidateType --> AggregateItems["Aggregate item quantities"]
+AggregateItems --> CheckEmpty{"Any valid items?"}
+CheckEmpty --> |No| ThrowError["Throw ValidationException"]
+CheckEmpty --> |Yes| CheckStock["Check stock for outgoing types"]
+CheckStock --> ValidateComponents["Validate component consumption"]
+ValidateComponents --> CommitTx["Start transaction"]
+CommitTx --> LoopItems["For each unique item"]
+LoopItems --> CreateMovement["Create individual movement"]
+CreateMovement --> ApplyDelta["Apply delta to balance"]
+ApplyDelta --> ReturnResults["Return array of movements"]
+```
+
+**Diagram sources**
+- [StockMovementService.php:73-127](file://app/Services/StockMovementService.php#L73-L127)
+
+**Section sources**
+- [StockMovementService.php:73-127](file://app/Services/StockMovementService.php#L73-L127)
 
 #### Warehouse Transfer
 - Requires distinct origin and destination warehouses.
@@ -332,6 +391,114 @@ ReverseGroup --> End(["Done"])
 **Section sources**
 - [StockMovementService.php:296-344](file://app/Services/StockMovementService.php#L296-L344)
 
+## Multi-Item Transaction System
+
+### Type Support and Validation
+The system now supports multi-item transactions for specific transaction types through model-level validation:
+
+- **Supported Types**: Purchase, production output, other-out, transfer, adjustment-in, and adjustment-out.
+- **Excluded Types**: Transfer-specific types (transfer_in, transfer_out) and delivery types are excluded from multi-item processing.
+- **Model Methods**: `multiItemTypes()` returns supported types, `supportsMultipleItems()` provides runtime validation.
+
+Business logic highlights:
+- Form interface automatically switches between single-item and multi-item modes based on transaction type.
+- Duplicate item entries are automatically aggregated and summed.
+- Stock validation occurs for all items before any movements are created.
+- Production output with multi-items triggers automatic component consumption validation.
+
+```mermaid
+flowchart TD
+TransactionType["Transaction Type"] --> CheckSupport{"Supports Multiple Items?"}
+CheckSupport --> |Yes| EnableRepeater["Enable Repeater UI"]
+CheckSupport --> |No| DisableRepeater["Disable Repeater UI"]
+EnableRepeater --> ProcessItems["Process Multiple Items"]
+DisableRepeater --> ProcessSingle["Process Single Item"]
+ProcessItems --> ValidateAll["Validate All Items"]
+ValidateAll --> CreateMovements["Create Individual Movements"]
+ProcessSingle --> CreateSingle["Create Single Movement"]
+```
+
+**Diagram sources**
+- [InventoryMovement.php:160-175](file://app/Models/InventoryMovement.php#L160-L175)
+- [InventoryMovementResource.php:491-495](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L491-L495)
+
+**Section sources**
+- [InventoryMovement.php:160-175](file://app/Models/InventoryMovement.php#L160-L175)
+- [StockMovementService.php:73-127](file://app/Services/StockMovementService.php#L73-L127)
+
+### Item Aggregation and Validation
+The multi-item system includes sophisticated aggregation and validation logic:
+
+- **Duplicate Handling**: Same item appearing multiple times in the form is automatically merged with quantities summed.
+- **Validation Rules**: Each row must have a valid item ID and positive quantity.
+- **Stock Checking**: For outgoing transactions, sufficient stock is verified for all items before committing.
+- **Error Reporting**: Comprehensive error messages identify specific items with issues.
+
+Validation behaviors:
+- Empty item IDs or zero/negative quantities trigger validation errors.
+- Insufficient stock for any item causes entire transaction rollback.
+- Error messages include item codes and current vs. required quantities.
+
+**Section sources**
+- [StockMovementService.php:134-190](file://app/Services/StockMovementService.php#L134-L190)
+
+## Repeater-Based Bulk Entry Interface
+
+### Dynamic Form Interface
+The Filament interface provides a sophisticated repeater-based form for bulk item entry:
+
+- **Conditional Visibility**: Repeater appears only for transaction types that support multiple items.
+- **Dynamic Fields**: Each repeater row contains item selection and quantity input.
+- **Real-time Validation**: Field validation occurs as users enter data.
+- **Helper Text**: Provides guidance about item entry and quantity merging behavior.
+
+Form behaviors:
+- Single item mode shows traditional item select field.
+- Multi-item mode shows repeater with add/remove functionality.
+- Transaction type changes automatically switch between modes.
+- External production mode uses specialized interface for API-based entry.
+
+```mermaid
+flowchart TD
+FormLoad["Form Load"] --> CheckType{"Transaction Type"}
+CheckType --> |Multi-item Supported| ShowRepeater["Show Repeater Interface"]
+CheckType --> |Single Item Only| ShowSingle["Show Single Item Field"]
+ShowRepeater --> AddRows["Add Item Rows"]
+AddRows --> EnterData["Enter Item & Quantity"]
+EnterData --> ValidateFields["Validate Each Row"]
+ValidateFields --> SubmitForm["Submit Form"]
+SubmitForm --> ProcessMulti["Process Multiple Items"]
+ShowSingle --> EnterSingle["Enter Single Item"]
+EnterSingle --> SubmitSingle["Submit Single Item"]
+SubmitSingle --> ProcessSingle["Process Single Item"]
+```
+
+**Diagram sources**
+- [InventoryMovementResource.php:123-148](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L123-L148)
+- [InventoryMovementResource.php:491-495](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L491-L495)
+
+**Section sources**
+- [InventoryMovementResource.php:123-148](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L123-L148)
+- [CreateInventoryMovement.php:59-64](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L59-L64)
+
+### Form Processing Logic
+The create page handles both single and multi-item transactions seamlessly:
+
+- **Automatic Detection**: Detects whether form contains repeater data or single item data.
+- **Service Routing**: Routes to appropriate service method (`recordMany()` vs `record()`).
+- **Notification Handling**: Shows appropriate success notifications for single vs. multiple movements.
+- **Error Prefixing**: Ensures validation errors are properly prefixed for repeater fields.
+
+Processing flow:
+1. Check if form contains `items` array (multi-item mode).
+2. Call `recordMany()` for multi-item transactions.
+3. Fall back to `record()` for single item transactions.
+4. Handle production output special cases.
+5. Display appropriate success message based on movement count.
+
+**Section sources**
+- [CreateInventoryMovement.php:22-70](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L22-L70)
+
 ## Delivery Traceability Integration
 
 ### Delivery Relationship and Foreign Key Constraints
@@ -340,7 +507,7 @@ The system now includes comprehensive delivery traceability for outbound shipmen
 - **Foreign Key Relationship**: `delivery_id` column added to `inventory_movements` table with null-on-delete behavior.
 - **Model Relationship**: `InventoryMovement` has a `belongsTo(Delivery::class)` relationship.
 - **Delivery Model**: Includes `hasMany(InventoryMovement::class)` relationship for bidirectional access.
-- **Null-on-D Delete Behavior**: Allows delivery deletion without cascading to movements, maintaining audit trail integrity.
+- **Null-on Delete Behavior**: Allows delivery deletion without cascading to movements, maintaining audit trail integrity.
 
 Database schema changes:
 - Added `delivery_id` nullable foreign key column after `item_request_id`.
@@ -477,7 +644,7 @@ Form behavior:
 - Changing transaction type clears hidden vendor field to prevent data leakage.
 
 **Section sources**
-- [InventoryMovementResource.php:95-106](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L95-L106)
+- [InventoryMovementResource.php:100-111](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L100-L111)
 - [StockMovementTest.php:230-250](file://tests/Feature/StockMovementTest.php#L230-L250)
 - [StockMovementTest.php:252-277](file://tests/Feature/StockMovementTest.php#L252-L277)
 
@@ -755,7 +922,7 @@ Filter --> Status["Stock Status"]
 - [InventoryBalanceResource.php:82-101](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L82-L101)
 
 ## Dependency Analysis
-The service depends on models and uses transactions to ensure consistency. The resource depends on the service for persistence and validation. Tests validate both programmatic and UI-driven flows. The bulk transfer system integrates with the Filament framework for user interaction. Vendor tracking adds another dependency layer for purchase transaction management. Delivery traceability provides outbound shipment tracking capabilities. Batch editing functionality adds dependencies on production batch management and requirement calculation services.
+The service depends on models and uses transactions to ensure consistency. The resource depends on the service for persistence and validation. Tests validate both programmatic and UI-driven flows. The bulk transfer system integrates with the Filament framework for user interaction. Vendor tracking adds another dependency layer for purchase transaction management. Delivery traceability provides outbound shipment tracking capabilities. Batch editing functionality adds dependencies on production batch management and requirement calculation services. Multi-item functionality adds dependencies on repeater-based form processing and item aggregation logic.
 
 ```mermaid
 graph LR
@@ -764,6 +931,8 @@ BulkResource["InventoryBalanceResource"] --> Service
 DeliveryService["DeliveryService"] --> Service
 EditPage["EditInventoryMovement"] --> Service
 BatchEditing["Batch Editing Interface"] --> Service
+CreatePage["CreateInventoryMovement"] --> Service
+MultiItemUI["Multi-Item UI"] --> Service
 Service --> Movement["InventoryMovement"]
 Service --> Balance["InventoryBalance"]
 Movement --> Item["Item"]
@@ -777,6 +946,7 @@ Tests["StockMovementTest / MassStockTransferTest / DeliveryTest / InventoryMovem
 Tests --> Resource
 Tests --> BulkResource
 Tests --> EditPage
+Tests --> CreatePage
 ```
 
 **Diagram sources**
@@ -785,6 +955,7 @@ Tests --> EditPage
 - [StockMovementService.php:16-17](file://app/Services/StockMovementService.php#L16-L17)
 - [DeliveryService.php:15-16](file://app/Services/DeliveryService.php#L15-L16)
 - [EditInventoryMovement.php:16-104](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L16-L104)
+- [CreateInventoryMovement.php:14-157](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L14-L157)
 - [BatchRequirementService.php:8-14](file://app/Services/BatchRequirementService.php#L8-L14)
 
 **Section sources**
@@ -793,6 +964,7 @@ Tests --> EditPage
 - [InventoryBalanceResource.php:43-57](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L43-L57)
 - [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
 - [EditInventoryMovement.php:16-104](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L16-L104)
+- [CreateInventoryMovement.php:14-157](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L14-L157)
 - [BatchRequirementService.php:8-61](file://app/Services/BatchRequirementService.php#L8-L61)
 
 ## Performance Considerations
@@ -806,6 +978,8 @@ Tests --> EditPage
 - **Delivery Queries**: Null-safe delivery relationships maintain performance for non-delivery movements.
 - **Batch Operations**: Batch editing uses efficient bulk updates without recalculating stock balances.
 - **Requirement Calculations**: Batch requirement calculations are optimized with transaction safety and selective updates.
+- **Multi-Item Processing**: Item aggregation and validation occur in memory before database operations to minimize round trips.
+- **Form Rendering**: Repeater fields use lazy loading for item selection to improve form performance.
 
 Recommendations:
 - Keep movement queries scoped by item, warehouse, and date ranges for optimal performance.
@@ -816,6 +990,8 @@ Recommendations:
 - Use delivery traceability for outbound shipment auditing and reconciliation.
 - Use batch editing for efficient production batch management without affecting stock calculations.
 - Leverage batch requirement service for automated material planning and BOM management.
+- Use multi-item transactions for bulk purchase and adjustment operations to reduce form submissions.
+- Optimize repeater field usage for large item lists to maintain responsive UI performance.
 
 ## Troubleshooting Guide
 Common issues and resolutions:
@@ -861,6 +1037,15 @@ Common issues and resolutions:
 - **Individual batch edit page errors**:
   - Cause: Invalid batch selection or missing transaction data.
   - Resolution: Verify batch exists and is not cancelled, check transaction integrity.
+- **Multi-item transaction errors**:
+  - Cause: Invalid item ID, zero quantity, or insufficient stock for any item.
+  - Resolution: Check each item row for valid data and sufficient stock.
+- **Repeater form issues**:
+  - Cause: Transaction type doesn't support multi-item mode or form validation errors.
+  - Resolution: Verify transaction type supports multiple items and fix form field errors.
+- **Item aggregation problems**:
+  - Cause: Duplicate item rows causing unexpected quantity sums.
+  - Resolution: Review item entries and understand that duplicates are automatically merged.
 
 Evidence from tests:
 - Outgoing movement rejection when stock is insufficient.
@@ -878,6 +1063,11 @@ Evidence from tests:
 - **Existing cancelled batch associations are preserved when unchanged**.
 - **Bulk batch editing validates batch selection and provides appropriate error messages**.
 - **Batch requirement service maintains data consistency through transactions**.
+- **Multiple items can be recorded in one purchase transaction**.
+- **Duplicate item rows in one transaction are merged**.
+- **Multiple item outgoing transaction is rolled back when one item lacks stock**.
+- **Purchase transaction can be created with a vendor**.
+- **Stock movement service preserves the purchase vendor**.
 
 **Section sources**
 - [StockMovementService.php:321-344](file://app/Services/StockMovementService.php#L321-L344)
@@ -891,6 +1081,8 @@ Evidence from tests:
 - [StockMovementTest.php:279-290](file://tests/Feature/StockMovementTest.php#L279-L290)
 - [DeliveryTest.php:78-85](file://tests/Feature/DeliveryTest.php#L78-L85)
 - [InventoryMovementBatchEditTest.php:26-179](file://tests/Feature/InventoryMovementBatchEditTest.php#L26-L179)
+- [StockMovementTest.php:185-236](file://tests/Feature/StockMovementTest.php#L185-L236)
+- [StockMovementTest.php:238-271](file://tests/Feature/StockMovementTest.php#L238-L271)
 
 ## Conclusion
-The inventory movement system centers on a robust `InventoryMovement` model and a comprehensive `StockMovementService`. Recent enhancements include sophisticated production batch integration with automatic material consumption and external API support, comprehensive bulk transfer operations for efficient multi-item warehouse management, improved filtering capabilities for better data exploration, comprehensive vendor tracking for purchase transactions, delivery traceability for complete outbound shipment tracking, and comprehensive batch editing functionality for efficient production batch management. The batch editing functionality provides both individual record editing pages and bulk editing interfaces that allow updating production batch associations without affecting stock quantities, while the batch requirement service automates material planning and BOM management. The delivery traceability feature provides end-to-end visibility from delivery documents to inventory movements with foreign key relationships and null-on-delete behavior that preserves audit trails. The vendor tracking feature provides complete supply chain traceability with foreign key relationships, restrictive delete behavior, and conditional form visibility. The system enforces strict validation, supports complex workflows like production output with automatic material consumption and delivery shipping with automatic movement creation, and ensures data integrity through transactions and locking. The Filament integration offers intuitive forms, tables, and bulk actions, while feature tests confirm correctness across single and batch operations, including the new batch editing functionality. With clear audit fields, indexed queries, enhanced user interfaces, vendor attribution capabilities, delivery traceability, and comprehensive batch management features, the system provides reliable tracking, reporting, and operational capabilities for all stock transactions throughout the complete supply chain.
+The inventory movement system centers on a robust `InventoryMovement` model and a comprehensive `StockMovementService`. Recent enhancements include sophisticated multi-item transaction capabilities with repeater-based UI for bulk item entry, enhanced production batch integration with automatic material consumption and external API support, comprehensive bulk transfer operations for efficient multi-item warehouse management, improved filtering capabilities for better data exploration, comprehensive vendor tracking for purchase transactions, delivery traceability for complete outbound shipment tracking, and comprehensive batch editing functionality for efficient production batch management. The multi-item transaction system provides both model-level type validation through `multiItemTypes()` and `supportsMultipleItems()` methods and service-level processing through `recordMany()` method, enabling efficient bulk operations while maintaining data integrity. The batch editing functionality provides both individual record editing pages and bulk editing interfaces that allow updating production batch associations without affecting stock quantities, while the batch requirement service automates material planning and BOM management. The delivery traceability feature provides end-to-end visibility from delivery documents to inventory movements with foreign key relationships and null-on-delete behavior that preserves audit trails. The vendor tracking feature provides complete supply chain traceability with foreign key relationships, restrictive delete behavior, and conditional form visibility. The system enforces strict validation, supports complex workflows like production output with automatic material consumption and delivery shipping with automatic movement creation, and ensures data integrity through transactions and locking. The Filament integration offers intuitive forms, tables, and bulk actions with sophisticated repeater-based interfaces for multi-item entry, while feature tests confirm correctness across single and batch operations, including the new multi-item transaction functionality and batch editing capabilities. With clear audit fields, indexed queries, enhanced user interfaces, vendor attribution capabilities, delivery traceability, comprehensive batch management features, and multi-item transaction support, the system provides reliable tracking, reporting, and operational capabilities for all stock transactions throughout the complete supply chain.

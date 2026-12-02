@@ -1,6 +1,0 @@
-- Eloquent models use the `#[Fillable([...])]` attribute alongside a `casts()` method for typed column mapping instead of `$fillable` / `$casts` properties.
-- Models adopt both `HasFactory` and `HasUuids`, giving every entity a UUID primary key and a corresponding factory class under `database/factories/`.
-- Domain operations are delegated to `App\Services\*` classes (e.g. `BomExplosionService`, `StockMovementService`, `ExternalBarangSyncService`) rather than being implemented inside controllers or Filament resources.
-- Each Filament resource follows a fixed directory layout: `<Entity>Resource.php` plus a sibling `Pages/` folder with `Create<Entity>.php`, `Edit<Entity>.php`, `List<Entities>.php` (and sometimes `View<Entity>.php`), and an optional `RelationManagers/` folder for nested relations.
-- Navigation is grouped into six named, collapsible sections (`Gudang`, `Permintaan Barang`, `Pengiriman`, `Produksi`, `Integrasi Eksternal`, `Data Master`) defined centrally in `AdminPanelProvider::panel()`.
-- Public-facing Blade views live under `resources/views/` organized by feature (`deliveries/`, `item-requests/`, `filament/pages/`, `livewire/partials/`, `pdf/`), while Filament-specific page templates are co-located under `resources/views/filament/pages/`.

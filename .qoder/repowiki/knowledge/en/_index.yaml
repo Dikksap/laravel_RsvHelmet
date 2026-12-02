@@ -3,11 +3,11 @@ schema_version: 1
 locale: en-US
 branch: master
 nodes_managed: true
-exported_at: "2026-12-01T07:13:49Z"
+exported_at: "2026-12-02T04:20:46Z"
 modules:
     "":
-        dir_name: Laravel Inventory & Production Management Application
-        title: Laravel Inventory & Production Management Application
+        dir_name: RSV Core System — Inventory, Production & Procurement Admin Platform
+        title: RSV Core System — Inventory, Production & Procurement Admin Platform
         scope: []
         source_files: []
         children: []

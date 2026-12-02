@@ -5,48 +5,71 @@ category: configuration_system
 scope:
     - '**'
 source_files:
-    - .env.example
-    - bootstrap/providers.php
-    - app/Providers/AppServiceProvider.php
     - config/app.php
     - config/database.php
     - config/services.php
+    - config/logging.php
+    - config/session.php
     - config/cache.php
+    - config/queue.php
+    - config/filesystems.php
+    - config/mail.php
     - config/auth.php
+    - .env.example
+    - app/Providers/AppServiceProvider.php
 ---
 
 ## Approach
 
-The application uses the standard Laravel configuration system: runtime settings are loaded from `.env` (dotenv) and merged with PHP arrays in `config/`. There is no custom configuration loader, YAML/TOML parser, or feature-flag library — all configuration goes through `Illuminate\Support\Facades\Config` / `env()`.
+The application uses the standard Laravel configuration system: runtime settings are declared as PHP arrays in `config/*.php` files, and every value is resolved through `env('KEY', default)`. There is no custom configuration loader, YAML/TOML parser, or feature-flag library — all environment-driven behavior flows through `.env` (with `.env.example` as the template).
 
 ## Key Files
 
-- `bootstrap/providers.php` — registers `AppServiceProvider` and `AdminPanelProvider`; this is where the app's own providers are declared (no framework provider overrides).
-- `app/Providers/AppServiceProvider.php` — only bootstraps Filament table date-format defaults; no config binding here.
-- `config/app.php` — application name, env, debug, URL, timezone (`Asia/Jakarta`), locale (`id`), fallback/faker locales, encryption key, previous keys, maintenance driver/store.
-- `config/database.php` — default connection (`sqlite`), connections for sqlite/mysql/mariadb/pgsql/sqlsrv, Redis client/backoff options.
-- `config/cache.php`, `config/session.php`, `config/logging.php`, `config/mail.php`, `config/queue.php`, `config/filesystems.php`, `config/auth.php` — framework defaults wired to `env()`.
-- `config/services.php` — third-party service credentials (postmark, resend, ses/AWS, slack) plus a domain-specific `external_barang` entry.
-- `.env.example` — single source of truth for environment variables used by the app.
+- `config/app.php` — app name, env, debug, URL, timezone (`Asia/Jakarta`), locale (`id`), fallback locale (`en`), faker locale, encryption key/cipher/previous_keys, maintenance driver/store.
+- `config/database.php` — default connection (`sqlite`), connections for sqlite/mysql/mariadb/pgsql/sqlsrv, Redis client/options/default/cache pools with backoff/retry settings.
+- `config/services.php` — third-party credentials (postmark, resend, ses, slack) plus a project-specific `external_barang` group (`base_url`, `timeout`, `excluded_statuses`, `default_warehouse_id`).
+- `config/logging.php` — default channel `stack`, channels: single/daily/monthly/slack/papertrail/stderr/syslog/errorlog/null/emergency; deprecations channel configurable.
+- `config/session.php` — driver `database`, lifetime 120 min, JSON serialization, cookie path/domain/same_site/secure/http_only/partitioned.
+- `config/cache.php` — default store `database`, stores: array/database/file/storage/memcached/redis/dynamodb/octane/failover; key prefix derived from `APP_NAME`.
+- `config/queue.php` — default `database`, connections: sync/database/beanstalkd/sqs/redis/deferred/background/failover; batching table `job_batches`; failed jobs `failed_jobs`.
+- `config/filesystems.php` — disks `local` (private), `public` (rooted at `storage/app/public`, URL `/storage`), `s3`; symlink `public/storage -> storage/app/public`.
+- `config/mail.php` — default mailer `log`, mailers smtp/ses/postmark/resend/sendmail/log/array/failover/roundrobin; global `from` address/name.
+- `config/auth.php` — guard/password broker/model/table/env overrides.
+- `.env.example` — master list of all expected `APP_*`, `DB_*`, `SESSION_*`, `LOG_*`, `CACHE_*`, `REDIS_*`, `MAIL_*`, `AWS_*`, `VITE_*`, `EXTERNAL_BARANG_*` variables.
+- `app/Providers/AppServiceProvider.php` — registers Filament table date format defaults (not config loading).
 
-## Architecture and Conventions
+## Architecture & Conventions
 
-1. **Environment-first**: Every mutable setting in `config/*.php` is read via `env('VAR_NAME', default)`. Defaults are baked into the PHP array so the app runs out-of-the-box without an `.env` file.
-2. **Single `.env.example`**: All environment variables live in `.env.example` under clear groupings — app identity, logging, database, session, broadcast/filesystem/queue/cache, memcached/redis, mail, AWS S3, Vite, and one application-level variable `EXTERNAL_BARANG_API_URL`.
-3. **No custom config classes**: The codebase does not define typed configuration objects or a central `Configuration` class. Consumers access values via `config('services.external_barang.base_url')`, `env('DB_HOST')`, etc.
-4. **Domain extension via `config/services.php`**: Application-specific external-service configuration is grouped under the `external_barang` key with `base_url`, `timeout`, `excluded_statuses`, and `default_warehouse_id` — mirroring how third-party services are configured.
-5. **Vite integration**: `VITE_APP_NAME="${APP_NAME}"` in `.env.example` exposes the app name to the frontend build pipeline.
-6. **Dockerized defaults**: `.env.example` targets Docker Compose (`DB_HOST=db`, `MAIL_PORT=2525`, `EXTERNAL_BARANG_API_URL=http://host.docker.internal:8000`).
-7. **No secrets management abstraction**: Secrets (DB password, AWS keys, API tokens) are plain `.env` variables; there is no vault integration, encrypted `.env`, or runtime secret injection beyond dotenv.
-8. **No feature flags**: Feature toggles are not implemented as a separate system; behavior differences would be driven by `APP_ENV` checks or presence of env vars.
+1. **Single source of truth per subsystem**: each framework subsystem has exactly one `config/<subsystem>.php` file. Application-specific cross-cutting values live in `config/services.php` under a named group (e.g. `services.external_barang.*`).
 
-## Conventions and Constraints
+2. **Environment-first resolution**: every value in every config file is read via `env('VAR_NAME', default)`. Defaults are always provided inline so the app boots without an `.env` file. No code reads `$_ENV` or `getenv` directly.
 
-- **All runtime configuration goes through `env()` in `config/*.php`** — observed across `app.php`, `database.php`, `cache.php`, `auth.php`, `services.php`, and others. No direct `$_ENV` reads were found in the scanned files.
-- **Defaults are provided inline** — every `env()` call supplies a sensible default (e.g. `'production'`, `false`, `'file'`, `'database'`, `'us-east-1'`), so the application boots without a populated `.env`.
-- **Application-level env vars follow the `APP_*` prefix** for framework settings (`APP_NAME`, `APP_ENV`, `APP_DEBUG`, `APP_URL`, `APP_TIMEZONE`, `APP_LOCALE`, `APP_FALLBACK_LOCALE`, `APP_FAKER_LOCALE`, `APP_MAINTENANCE_DRIVER`, `APP_MAINTENANCE_STORE`) and `DB_*`, `REDIS_*`, `CACHE_*`, `SESSION_*`, `LOG_*`, `MAIL_*`, `AWS_*` prefixes for subsystems.
-- **External service configuration is centralized in `config/services.php`** — both third-party (postmark, resend, ses, slack) and the domain-specific `external_barang` block share the same pattern of reading from `env()`.
-- **Timezone and locale are fixed to Indonesian defaults** — `APP_TIMEZONE=Asia/Jakarta` and `APP_LOCALE=id` in `.env.example`, with a comment in `config/app.php` explaining the WIB (UTC+7) rationale.
-- **Maintenance mode defaults to file driver with database store** — `APP_MAINTENANCE_DRIVER=file`, `APP_MAINTENANCE_STORE=database`.
-- **Encryption cipher is hardcoded** — `AES-256-CBC` in `config/app.php`; `APP_KEY` must be set at deploy time (empty in `.env.example`).
-- **Previous keys rotation** — `APP_PREVIOUS_KEYS` is parsed as a comma-separated list and filtered to non-empty strings, supporting key rotation without breaking existing encrypted data.
+3. **Type coercion at the config boundary**: numeric and boolean options are cast inside the config file using `(int)`, `(bool)`, or `(string)` casts around `env()` calls (e.g. `cache.php` `'retry_after' => (int) env(...)`; `app.php` `'debug' => (bool) env(...)`). This keeps downstream code free of type guessing.
+
+4. **Application config consumed via `config('group.key')`**: business code never calls `env()` directly. The only non-config-file consumers are:
+   - `app/Services/ExternalBarangApiService.php` — reads `config('services.external_barang.base_url')`, `timeout`, `excluded_statuses`.
+   - `app/Filament/Pages/DaftarBarangEksternal.php` and `ListExternalItemMappings.php` — read `config('services.external_barang.default_warehouse_id')`.
+   - `app/Console/Commands/SyncExternalBarangCommand.php` — falls back to `config('services.external_barang.default_warehouse_id')` when the CLI `--warehouse` option is absent.
+
+5. **Project-specific service group**: external integration settings are isolated in `config/services.php` under the `external_barang` key, making them discoverable by convention rather than scattered across multiple config files.
+
+6. **No custom providers or config bootstrapping**: `AppServiceProvider::register()` is empty; `boot()` only configures Filament table display formats. All configuration is purely declarative.
+
+7. **Secrets and credentials**: secrets (`APP_KEY`, `DB_PASSWORD`, AWS keys, API tokens) are expected to be supplied via `.env` (never committed; only `.env.example` is tracked). The `APP_PREVIOUS_KEYS` variable supports key rotation by accepting a comma-separated list.
+
+8. **Environment variables documented in one place**: `.env.example` enumerates every supported variable with realistic defaults, serving as the contract between deployment and the app.
+
+9. **Naming conventions**:
+   - App-level vars use `APP_*`.
+   - Database vars use `DB_*` (plus `DB_URL`, `DB_CHARSET`, `DB_COLLATION`, `DB_FOREIGN_KEYS`, `DB_SSLMODE`).
+   - Cache/queue/session/redis/mail/logging follow Laravel's standard prefixes.
+   - External integration uses `EXTERNAL_BARANG_*`.
+   - Vite build-time var is `VITE_APP_NAME`.
+
+## Rules Enforced by the Codebase
+
+- Every configuration value must be exposed through `env('KEY', default)` in its corresponding `config/*.php` file — there is no direct `$_ENV` access anywhere in the application code.
+- Business logic must read configuration through `config('group.key')`, not `env()`. The only exceptions are the four locations listed above that read `config('services.external_barang.*')`.
+- Numeric and boolean configuration values must be explicitly cast at the config boundary (`(int)`, `(bool)`) so callers receive typed values.
+- New environment variables should be added both to the relevant `config/*.php` file AND to `.env.example` so they are discoverable.
+- Project-specific third-party credentials belong in `config/services.php` under a descriptive group key rather than being spread across multiple config files.
