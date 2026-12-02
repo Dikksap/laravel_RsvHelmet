@@ -165,9 +165,10 @@ class StockMovementTest extends TestCase
             ->fillForm([
                 'type' => InventoryMovement::TYPE_IN_PURCHASE,
                 'warehouse_id' => $warehouse->getKey(),
-                'item_id' => $item->getKey(),
-                'quantity' => 75,
                 'occurred_at' => now(),
+                'items' => [
+                    ['item_id' => $item->getKey(), 'quantity' => 75],
+                ],
             ])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -181,6 +182,94 @@ class StockMovementTest extends TestCase
         $this->assertSame(75.0, (float) $this->balanceOf($item, $warehouse)->quantity_on_hand);
     }
 
+    public function test_multiple_items_can_be_recorded_in_one_purchase_transaction(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $first = Item::factory()->create();
+        $second = Item::factory()->create();
+        $vendor = Vendor::factory()->create();
+
+        Livewire::test(CreateInventoryMovement::class)
+            ->fillForm([
+                'type' => InventoryMovement::TYPE_IN_PURCHASE,
+                'warehouse_id' => $warehouse->getKey(),
+                'vendor_id' => $vendor->getKey(),
+                'reference' => 'PO-2026-001',
+                'occurred_at' => now(),
+                'items' => [
+                    ['item_id' => $first->getKey(), 'quantity' => 10],
+                    ['item_id' => $second->getKey(), 'quantity' => 4.5],
+                ],
+            ])
+            ->assertFormFieldVisible('items')
+            ->assertFormFieldHidden('item_id')
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(2, InventoryMovement::query()->count());
+        $this->assertSame(10.0, (float) $this->balanceOf($first, $warehouse)->quantity_on_hand);
+        $this->assertSame(4.5, (float) $this->balanceOf($second, $warehouse)->quantity_on_hand);
+
+        $movements = InventoryMovement::query()->get();
+
+        $this->assertTrue($movements->every(fn (InventoryMovement $movement): bool => $movement->reference === 'PO-2026-001'
+            && $movement->vendor_id === $vendor->getKey()));
+    }
+
+    public function test_duplicate_item_rows_in_one_transaction_are_merged(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $item = Item::factory()->create();
+
+        $movements = app(StockMovementService::class)->recordMany([
+            'type' => InventoryMovement::TYPE_IN_PURCHASE,
+            'warehouse_id' => $warehouse->getKey(),
+            'items' => [
+                ['item_id' => $item->getKey(), 'quantity' => 3],
+                ['item_id' => $item->getKey(), 'quantity' => 2],
+            ],
+        ]);
+
+        $this->assertCount(1, $movements);
+        $this->assertSame(5.0, (float) $movements[0]->quantity);
+        $this->assertSame(5.0, (float) $this->balanceOf($item, $warehouse)->quantity_on_hand);
+    }
+
+    public function test_multiple_item_outgoing_transaction_is_rolled_back_when_one_item_lacks_stock(): void
+    {
+        $warehouse = Warehouse::factory()->create();
+        $available = Item::factory()->create();
+        $scarce = Item::factory()->create();
+
+        $availableBalance = InventoryBalance::factory()->create([
+            'warehouse_id' => $warehouse->getKey(),
+            'item_id' => $available->getKey(),
+            'quantity_on_hand' => 20,
+        ]);
+
+        InventoryBalance::factory()->create([
+            'warehouse_id' => $warehouse->getKey(),
+            'item_id' => $scarce->getKey(),
+            'quantity_on_hand' => 2,
+        ]);
+
+        Livewire::test(CreateInventoryMovement::class)
+            ->fillForm([
+                'type' => InventoryMovement::TYPE_OUT_OTHER,
+                'warehouse_id' => $warehouse->getKey(),
+                'occurred_at' => now(),
+                'items' => [
+                    ['item_id' => $available->getKey(), 'quantity' => 5],
+                    ['item_id' => $scarce->getKey(), 'quantity' => 3],
+                ],
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['items']);
+
+        $this->assertDatabaseCount('inventory_movements', 0);
+        $this->assertSame(20.0, (float) $availableBalance->fresh()->quantity_on_hand);
+    }
+
     public function test_purchase_transaction_can_be_created_with_a_vendor(): void
     {
         $warehouse = Warehouse::factory()->create();
@@ -191,10 +280,11 @@ class StockMovementTest extends TestCase
             ->fillForm([
                 'type' => InventoryMovement::TYPE_IN_PURCHASE,
                 'warehouse_id' => $warehouse->getKey(),
-                'item_id' => $item->getKey(),
                 'vendor_id' => $vendor->getKey(),
-                'quantity' => 25,
                 'occurred_at' => now(),
+                'items' => [
+                    ['item_id' => $item->getKey(), 'quantity' => 25],
+                ],
             ])
             ->assertFormFieldVisible('vendor_id')
             ->call('create')
@@ -237,10 +327,11 @@ class StockMovementTest extends TestCase
             ->fillForm([
                 'type' => InventoryMovement::TYPE_IN_PURCHASE,
                 'warehouse_id' => $warehouse->getKey(),
-                'item_id' => $item->getKey(),
                 'vendor_id' => $vendor->getKey(),
-                'quantity' => 10,
                 'occurred_at' => now(),
+                'items' => [
+                    ['item_id' => $item->getKey(), 'quantity' => 10],
+                ],
             ])
             ->call('create')
             ->assertHasFormErrors(['vendor_id']);
@@ -259,10 +350,11 @@ class StockMovementTest extends TestCase
             ->fillForm([
                 'type' => InventoryMovement::TYPE_IN_PURCHASE,
                 'warehouse_id' => $warehouse->getKey(),
-                'item_id' => $item->getKey(),
                 'vendor_id' => $vendor->getKey(),
-                'quantity' => 10,
                 'occurred_at' => now(),
+                'items' => [
+                    ['item_id' => $item->getKey(), 'quantity' => 10],
+                ],
             ])
             ->set('data.type', InventoryMovement::TYPE_ADJUSTMENT_IN)
             ->assertFormFieldHidden('vendor_id')
@@ -303,15 +395,56 @@ class StockMovementTest extends TestCase
                 'type' => InventoryMovement::TYPE_TRANSFER,
                 'warehouse_id' => $origin->getKey(),
                 'destination_warehouse_id' => $destination->getKey(),
-                'item_id' => $balance->item_id,
-                'quantity' => 15,
                 'occurred_at' => now(),
+                'items' => [
+                    ['item_id' => $balance->item_id, 'quantity' => 15],
+                ],
             ])
             ->call('create')
             ->assertHasNoFormErrors();
 
         $this->assertSame(25.0, (float) $balance->fresh()->quantity_on_hand);
         $this->assertSame(2, InventoryMovement::query()->count());
+    }
+
+    public function test_multiple_items_can_be_transferred_in_one_transaction(): void
+    {
+        $origin = Warehouse::factory()->create();
+        $destination = Warehouse::factory()->create();
+        $first = Item::factory()->create();
+        $second = Item::factory()->create();
+
+        InventoryBalance::factory()->create([
+            'warehouse_id' => $origin->getKey(),
+            'item_id' => $first->getKey(),
+            'quantity_on_hand' => 30,
+        ]);
+
+        InventoryBalance::factory()->create([
+            'warehouse_id' => $origin->getKey(),
+            'item_id' => $second->getKey(),
+            'quantity_on_hand' => 12,
+        ]);
+
+        Livewire::test(CreateInventoryMovement::class)
+            ->fillForm([
+                'type' => InventoryMovement::TYPE_TRANSFER,
+                'warehouse_id' => $origin->getKey(),
+                'destination_warehouse_id' => $destination->getKey(),
+                'occurred_at' => now(),
+                'items' => [
+                    ['item_id' => $first->getKey(), 'quantity' => 10],
+                    ['item_id' => $second->getKey(), 'quantity' => 2],
+                ],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(20.0, (float) $this->balanceOf($first, $origin)->quantity_on_hand);
+        $this->assertSame(10.0, (float) $this->balanceOf($first, $destination)->quantity_on_hand);
+        $this->assertSame(10.0, (float) $this->balanceOf($second, $origin)->quantity_on_hand);
+        $this->assertSame(2.0, (float) $this->balanceOf($second, $destination)->quantity_on_hand);
+        $this->assertSame(4, InventoryMovement::query()->count());
     }
 
     public function test_production_output_consumes_materials_automatically(): void

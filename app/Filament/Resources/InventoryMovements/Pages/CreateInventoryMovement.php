@@ -17,12 +17,21 @@ class CreateInventoryMovement extends CreateRecord
 
     protected static ?string $title = 'Catat Transaksi Stok';
 
+    private int $createdMovementCount = 1;
+
     protected function handleRecordCreation(array $data): Model
     {
         $service = app(StockMovementService::class);
 
         try {
             if (($data['type'] ?? null) === InventoryMovement::TYPE_TRANSFER) {
+                if (filled($data['items'] ?? null)) {
+                    $movements = $service->transferMany($data);
+                    $this->createdMovementCount = count($movements);
+
+                    return $movements[0][0];
+                }
+
                 [$movement] = $service->transfer($data);
 
                 return $movement;
@@ -47,10 +56,24 @@ class CreateInventoryMovement extends CreateRecord
                 return $service->recordProductionOutput($data);
             }
 
+            if (filled($data['items'] ?? null)) {
+                $movements = $service->recordMany($data);
+                $this->createdMovementCount = count($movements);
+
+                return $movements[0];
+            }
+
             return $service->record($data);
         } catch (ValidationException $exception) {
             throw $this->prefixFormErrorKeys($exception);
         }
+    }
+
+    protected function getCreatedNotificationTitle(): ?string
+    {
+        return $this->createdMovementCount > 1
+            ? "{$this->createdMovementCount} transaksi stok berhasil dicatat"
+            : null;
     }
 
     private function createBatchOutputFromExternalApi(array $data): InventoryMovement

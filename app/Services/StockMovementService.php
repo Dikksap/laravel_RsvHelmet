@@ -9,6 +9,7 @@ use App\Models\ItemComponent;
 use App\Models\ProductionBatch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
@@ -49,7 +50,7 @@ class StockMovementService
                 ...$data,
                 'quantity' => $quantity,
                 'occurred_at' => $data['occurred_at'] ?? now(),
-                'created_by' => $data['created_by'] ?? auth()->id(),
+                'created_by' => $data['created_by'] ?? Auth::id(),
             ]);
 
             $delta = InventoryMovement::isOutgoingType($movement->type)
@@ -60,6 +61,132 @@ class StockMovementService
 
             return $movement;
         });
+    }
+
+    /**
+     * Catat beberapa barang sekaligus dalam satu transaksi dengan atribut bersama.
+     * Barang yang sama pada lebih dari satu baris digabung jumlahnya.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array<int, InventoryMovement>
+     */
+    public function recordMany(array $attributes): array
+    {
+        $type = (string) ($attributes['type'] ?? '');
+
+        if ($type === '' || in_array($type, [InventoryMovement::TYPE_TRANSFER, InventoryMovement::TYPE_OUT_DELIVERY], true)) {
+            throw ValidationException::withMessages([
+                'items' => 'Jenis transaksi ini tidak dapat dicatat sebagai beberapa barang sekaligus.',
+            ]);
+        }
+
+        $quantities = $this->aggregateItemQuantities($attributes['items'] ?? []);
+
+        if ($quantities === []) {
+            throw ValidationException::withMessages([
+                'items' => 'Pilih minimal satu barang dengan jumlah lebih dari 0.',
+            ]);
+        }
+
+        $shared = Arr::only($attributes, [
+            'type',
+            'warehouse_id',
+            'production_batch_id',
+            'vendor_id',
+            'occurred_at',
+            'reference',
+            'note',
+            'created_by',
+        ]);
+
+        $consumeComponents = $type === InventoryMovement::TYPE_IN_PRODUCTION
+            && (bool) ($attributes['consume_components'] ?? true)
+            && filled($shared['production_batch_id'] ?? null);
+
+        if (InventoryMovement::isOutgoingType($type)) {
+            $this->ensureSufficientStock($quantities, $shared['warehouse_id'] ?? null);
+        }
+
+        return DB::transaction(function () use ($quantities, $shared, $consumeComponents): array {
+            $movements = [];
+
+            foreach ($quantities as $itemId => $quantity) {
+                $payload = [
+                    ...$shared,
+                    'item_id' => $itemId,
+                    'quantity' => $quantity,
+                ];
+
+                $movements[] = $consumeComponents
+                    ? $this->recordProductionOutput($payload)
+                    : $this->record($payload);
+            }
+
+            return $movements;
+        });
+    }
+
+    /**
+     * Gabungkan baris barang duplikat menjadi satu jumlah per barang.
+     *
+     * @return array<string, float>
+     */
+    private function aggregateItemQuantities(mixed $rows): array
+    {
+        $quantities = [];
+
+        foreach ((array) $rows as $row) {
+            $itemId = (string) ($row['item_id'] ?? '');
+            $quantity = (float) ($row['quantity'] ?? 0);
+
+            if (blank($itemId) && $quantity <= 0) {
+                continue;
+            }
+
+            if (blank($itemId) || $quantity <= 0) {
+                throw ValidationException::withMessages([
+                    'items' => 'Setiap baris barang harus memiliki barang dan jumlah lebih dari 0.',
+                ]);
+            }
+
+            $quantities[$itemId] = ($quantities[$itemId] ?? 0) + $quantity;
+        }
+
+        return $quantities;
+    }
+
+    /**
+     * Pastikan stok gudang mencukupi untuk seluruh barang sebelum dicatat.
+     *
+     * @param  array<string, float>  $quantities
+     */
+    private function ensureSufficientStock(array $quantities, int|string|null $warehouseId): void
+    {
+        if (blank($warehouseId)) {
+            return;
+        }
+
+        $itemCodes = Item::query()
+            ->whereIn('id', array_keys($quantities))
+            ->pluck('item_code', 'id');
+
+        $shortages = [];
+
+        foreach ($quantities as $itemId => $quantity) {
+            $onHand = $this->onHand($itemId, $warehouseId);
+
+            if ($onHand < $quantity) {
+                $shortages[] = ($itemCodes[$itemId] ?? $itemId)
+                    .' butuh '.Number::format($quantity, maxPrecision: 3, locale: app()->getLocale())
+                    .', tersedia '.Number::format($onHand, maxPrecision: 3, locale: app()->getLocale());
+            }
+        }
+
+        if ($shortages !== []) {
+            throw ValidationException::withMessages([
+                'items' => 'Stok tidak mencukupi — '.implode('; ', $shortages).'.',
+            ]);
+        }
     }
 
     /**
@@ -180,7 +307,7 @@ class StockMovementService
                 'occurred_at' => $attributes['occurred_at'] ?? now(),
                 'reference' => $attributes['reference'] ?? null,
                 'note' => $attributes['note'] ?? null,
-                'created_by' => $attributes['created_by'] ?? auth()->id(),
+                'created_by' => $attributes['created_by'] ?? Auth::id(),
             ];
 
             $out = InventoryMovement::create([
@@ -280,11 +407,12 @@ class StockMovementService
                     'warehouse_id' => $originId,
                     'destination_warehouse_id' => $destinationId,
                     'quantity' => $quantity,
+                    'production_batch_id' => $attributes['production_batch_id'] ?? null,
                     'item_request_id' => $attributes['item_request_id'] ?? null,
                     'occurred_at' => $attributes['occurred_at'] ?? now(),
                     'reference' => $reference,
                     'note' => $attributes['note'] ?? null,
-                    'created_by' => $attributes['created_by'] ?? auth()->id(),
+                    'created_by' => $attributes['created_by'] ?? Auth::id(),
                 ]);
             }
 

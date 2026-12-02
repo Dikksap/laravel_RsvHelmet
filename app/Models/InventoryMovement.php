@@ -153,6 +153,28 @@ class InventoryMovement extends Model
     }
 
     /**
+     * Jenis transaksi yang dapat dicatat untuk beberapa barang sekaligus.
+     *
+     * @return array<int, string>
+     */
+    public static function multiItemTypes(): array
+    {
+        return [
+            self::TYPE_IN_PURCHASE,
+            self::TYPE_OUT_PRODUCTION,
+            self::TYPE_OUT_OTHER,
+            self::TYPE_TRANSFER,
+            self::TYPE_ADJUSTMENT_IN,
+            self::TYPE_ADJUSTMENT_OUT,
+        ];
+    }
+
+    public static function supportsMultipleItems(?string $type): bool
+    {
+        return in_array($type, self::multiItemTypes(), true);
+    }
+
+    /**
      * @return array<int, string>
      */
     public static function incomingTypes(): array

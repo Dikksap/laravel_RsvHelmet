@@ -120,37 +120,32 @@ class InventoryMovementResource extends Resource
                             ->visible(fn (Get $get): bool => $get('type') === InventoryMovement::TYPE_TRANSFER)
                             ->searchable()
                             ->helperText('Stok akan dikurangi dari gudang asal dan ditambahkan ke gudang tujuan.'),
-                        InfiniteSelect::make('item_id')
-                            ->label('Barang')
-                            ->getPaginatedOptionsUsing(function (int $offset, int $limit, ?string $search): array {
-                                $query = Item::query()
-                                    ->where('is_stockable', true)
-                                    ->where('has_variants', false)
-                                    ->when(filled($search), fn (Builder $query): Builder => $query->where(
-                                        fn (Builder $query): Builder => $query
-                                            ->where('item_code', 'like', "%{$search}%")
-                                            ->orWhere('item_name', 'like', "%{$search}%"),
-                                    ));
-
-                                $rows = $query->orderBy('item_name')->skip($offset)->take($limit + 1)->get();
-
-                                return [
-                                    'options' => $rows->take($limit)
-                                        ->mapWithKeys(fn (Item $item): array => [
-                                            $item->getKey() => "{$item->item_code} — {$item->item_name}",
-                                        ])
-                                        ->all(),
-                                    'hasMore' => $rows->count() > $limit,
-                                ];
-                            })
-                            ->getOptionLabelUsing(function ($value): ?string {
-                                $item = Item::query()->find($value);
-
-                                return $item ? "{$item->item_code} — {$item->item_name}" : null;
-                            })
+                        Repeater::make('items')
+                            ->label('Daftar barang')
+                            ->schema([
+                                self::itemSelectField()
+                                    ->label('Barang')
+                                    ->required(),
+                                TextInput::make('quantity')
+                                    ->label('Jumlah')
+                                    ->numeric()
+                                    ->minValue(0.001)
+                                    ->required(),
+                            ])
+                            ->columns(2)
+                            ->defaultItems(1)
+                            ->minItems(1)
+                            ->addActionLabel('Tambah barang')
+                            ->reorderable(false)
+                            ->columnSpanFull()
+                            ->visible(fn (Get $get): bool => self::isMultiItemMode($get))
+                            ->helperText('Satu baris untuk satu barang. Bila barang yang sama diisi lebih dari sekali, jumlahnya digabung menjadi satu transaksi.'),
+                        self::itemSelectField()
                             ->required()
                             ->live()
-                            ->visible(fn (Get $get): bool => ! self::isExternalMode($get)),
+                            ->visible(fn (Get $get): bool => $get('type') === InventoryMovement::TYPE_IN_PRODUCTION
+                                && ! self::isExternalMode($get))
+                            ->helperText('Hasil produksi internal dicatat satu barang sekaligus agar material dapat dipotong otomatis sesuai komposisi.'),
                         Select::make('production_batch_id')
                             ->label('Batch produksi')
                             ->relationship(
@@ -270,7 +265,8 @@ class InventoryMovementResource extends Resource
                             ->minValue(0.001)
                             ->required()
                             ->live(onBlur: true)
-                            ->visible(fn (Get $get): bool => ! self::isExternalMode($get))
+                            ->visible(fn (Get $get): bool => $get('type') === InventoryMovement::TYPE_IN_PRODUCTION
+                                && ! self::isExternalMode($get))
                             ->helperText('Jumlah barang yang masuk atau keluar.'),
                         Toggle::make('consume_components')
                             ->label('Potong material sesuai komposisi')
@@ -489,6 +485,44 @@ class InventoryMovementResource extends Resource
                     ->title($removeBatch ? 'Batch dihapus' : 'Batch diperbarui')
                     ->body("{$affected} transaksi diperbarui.")
                     ->send();
+            });
+    }
+
+    private static function isMultiItemMode(Get $get): bool
+    {
+        return ! self::isExternalMode($get)
+            && InventoryMovement::supportsMultipleItems($get('type'));
+    }
+
+    private static function itemSelectField(): InfiniteSelect
+    {
+        return InfiniteSelect::make('item_id')
+            ->label('Barang')
+            ->getPaginatedOptionsUsing(function (int $offset, int $limit, ?string $search): array {
+                $query = Item::query()
+                    ->where('is_stockable', true)
+                    ->where('has_variants', false)
+                    ->when(filled($search), fn (Builder $query): Builder => $query->where(
+                        fn (Builder $query): Builder => $query
+                            ->where('item_code', 'like', "%{$search}%")
+                            ->orWhere('item_name', 'like', "%{$search}%"),
+                    ));
+
+                $rows = $query->orderBy('item_name')->skip($offset)->take($limit + 1)->get();
+
+                return [
+                    'options' => $rows->take($limit)
+                        ->mapWithKeys(fn (Item $item): array => [
+                            $item->getKey() => "{$item->item_code} — {$item->item_name}",
+                        ])
+                        ->all(),
+                    'hasMore' => $rows->count() > $limit,
+                ];
+            })
+            ->getOptionLabelUsing(function ($value): ?string {
+                $item = Item::query()->find($value);
+
+                return $item ? "{$item->item_code} — {$item->item_name}" : null;
             });
     }
 
