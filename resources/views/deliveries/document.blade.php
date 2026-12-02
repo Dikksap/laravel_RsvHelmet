@@ -28,6 +28,13 @@
         padding-bottom: 2.5mm;
     }
 
+    .delivery-note-logo {
+        float: left;
+        width: 13mm;
+        height: 13mm;
+        margin-right: 3mm;
+    }
+
     .delivery-note-company {
         float: left;
     }
@@ -236,6 +243,11 @@
 <div class="delivery-note-document">
     <main class="delivery-note-paper">
         <header class="delivery-note-header">
+            <img
+                class="delivery-note-logo"
+                src="{{ public_path('images/brand/rsv-core-system-mark-print.svg') }}"
+                alt="RSV Core System"
+            />
             <div class="delivery-note-company">
                 <div class="delivery-note-company-name">PT. RSV MANUFACTURE INDONESIA</div>
                 <div class="delivery-note-company-line">Helmet Manufacture</div>

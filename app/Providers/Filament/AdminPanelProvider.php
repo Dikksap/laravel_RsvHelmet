@@ -41,6 +41,10 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Amber,
             ])
+            ->brandName('RSV Core System')
+            ->brandLogo(fn (): View => view('filament.partials.brand-logo'))
+            ->brandLogoHeight('1.75rem')
+            ->favicon(asset('images/brand/favicon.svg'))
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->spa()
             ->sidebarFullyCollapsibleOnDesktop()

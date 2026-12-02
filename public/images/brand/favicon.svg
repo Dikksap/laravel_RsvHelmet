@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 40 270 270" role="img" aria-label="RSV Core System">
+    <title>RCS</title>
+    <rect x="40" y="40" width="270" height="270" rx="12" fill="#111111"/>
+    <g transform="translate(0,10)">
+        <g fill="none" stroke="#FFFFFF" stroke-width="20" stroke-linejoin="miter">
+            <path d="M80 100V200"/>
+            <path d="M80 110H102Q124 110 124 130Q124 150 102 150H80"/>
+            <path d="M197 110H163Q153 110 153 120V180Q153 190 163 190H197"/>
+            <path d="M270 110H226Q216 110 216 120V140Q216 150 226 150H260Q270 150 270 160V180Q270 190 260 190H216"/>
+        </g>
+        <polygon points="98,160 122,160 136,200 112,200" fill="#D71920"/>
+        <rect x="70" y="222" width="210" height="10" fill="#D71920"/>
+    </g>
+</svg>

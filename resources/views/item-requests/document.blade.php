@@ -1,6 +1,9 @@
 @php
     $itemLines = $itemRequest->lines->sortBy('id')->values();
     $rowCount = max(10, $itemLines->count());
+    $brandLogo = ($mode ?? 'preview') === 'pdf'
+        ? public_path('images/brand/rsv-core-system-mark-print.svg')
+        : asset('images/brand/rsv-core-system-mark-on-light.svg');
 @endphp
 
 <style>
@@ -59,11 +62,11 @@
         vertical-align: bottom;
     }
 
-    .item-request-brand {
-        color: #0b0b0b;
-        font-size: 26pt;
-        font-weight: 900;
-        line-height: 1;
+    .item-request-logo {
+        display: block;
+        width: 15mm;
+        height: 15mm;
+        margin-bottom: 2mm;
     }
 
     .item-request-tagline {
@@ -291,7 +294,7 @@
             <tbody>
                 <tr>
                     <td>
-                        <div class="item-request-brand">RSV</div>
+                        <img class="item-request-logo" src="{{ $brandLogo }}" alt="RSV Core System" />
                         <div class="item-request-tagline">Helmet Manufacture</div>
                         <div class="item-request-description">PT. RSV MANUFACTURE INDONESIA — Inventory &amp; Procurement System</div>
                     </td>

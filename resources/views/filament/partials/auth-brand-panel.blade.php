@@ -2,8 +2,10 @@
 <aside class="rsv-auth-brand" aria-hidden="true">
     <div class="rsv-auth-brand-inner">
         <div class="rsv-auth-lockup">
-            <span class="rsv-auth-mark">RSV</span>
-            <span class="rsv-auth-brand-name">RSV Helmet</span>
+            <span class="rsv-auth-mark">
+                <img src="{{ asset('images/brand/rsv-core-system-mark-on-dark.svg') }}" alt="" />
+            </span>
+            <span class="rsv-auth-brand-name">RSV Core System</span>
         </div>
 
         <div class="rsv-auth-brand-copy">
@@ -22,7 +24,7 @@
         </div>
 
         <p class="rsv-auth-brand-footnote">
-            &copy; {{ now()->year }} RSV Helmet &middot; Panel Admin
+            &copy; {{ now()->year }} RSV Core System &middot; Panel Admin
         </p>
     </div>
 </aside>
