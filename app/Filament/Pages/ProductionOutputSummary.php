@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Division;
 use App\Models\InventoryMovement;
+use App\Models\Warehouse;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -92,6 +93,7 @@ class ProductionOutputSummary extends Page implements HasTable
         return array_filter([
             'division_id' => $this->tableFilters['division_id']['value'] ?? null,
             'production_batch_id' => $this->tableFilters['production_batch_id']['value'] ?? null,
+            'warehouse_id' => $this->tableFilters['warehouse_id']['value'] ?? null,
             'from' => $this->tableFilters['occurred_at']['from'] ?? null,
             'until' => $this->tableFilters['occurred_at']['until'] ?? null,
             'search' => $this->getTableSearch(),
@@ -171,6 +173,13 @@ class ProductionOutputSummary extends Page implements HasTable
                     ->relationship('productionBatch', 'batch_code')
                     ->searchable()
                     ->preload(),
+                SelectFilter::make('warehouse_id')
+                    ->label('Gudang hasil')
+                    ->options(fn (): array => Warehouse::query()
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->searchable(),
                 Filter::make('occurred_at')
                     ->label('Rentang tanggal')
                     ->schema([

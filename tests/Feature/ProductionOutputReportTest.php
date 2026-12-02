@@ -107,6 +107,38 @@ class ProductionOutputReportTest extends TestCase
         $this->assertNotContains($outsideRange->getKey(), $report['movements']->modelKeys());
     }
 
+    public function test_report_follows_the_warehouse_filter(): void
+    {
+        $warehouse = Warehouse::factory()->create(['name' => 'Gudang Hasil A']);
+        $otherWarehouse = Warehouse::factory()->create(['name' => 'Gudang Hasil B']);
+        $item = Item::factory()->create();
+
+        $matching = $this->movement($item, 4, ['warehouse_id' => $warehouse->getKey()]);
+        $other = $this->movement($item, 6, ['warehouse_id' => $otherWarehouse->getKey()]);
+
+        $report = app(ProductionOutputReportService::class)->build([
+            'warehouse_id' => $warehouse->getKey(),
+        ]);
+
+        $this->assertSame('Gudang Hasil A', $report['filters']['warehouse']);
+        $this->assertSame([$matching->getKey()], $report['movements']->modelKeys());
+        $this->assertNotContains($other->getKey(), $report['movements']->modelKeys());
+    }
+
+    public function test_page_warehouse_filter_is_carried_to_the_report_and_export_urls(): void
+    {
+        $warehouse = Warehouse::factory()->create(['name' => 'Gudang Hasil A']);
+        $this->movement(Item::factory()->create(), 4, ['warehouse_id' => $warehouse->getKey()]);
+
+        $page = Livewire::test(ProductionOutputSummary::class)
+            ->assertTableFilterExists('warehouse_id')
+            ->filterTable('warehouse_id', $warehouse->getKey())
+            ->instance();
+
+        $this->assertStringContainsString('warehouse_id='.$warehouse->getKey(), $page->getReportUrl());
+        $this->assertStringContainsString('warehouse_id='.$warehouse->getKey(), $page->getExportUrl());
+    }
+
     public function test_report_follows_the_table_search(): void
     {
         $matching = $this->movement(Item::factory()->create(['item_name' => 'Helm Full Face']), 4);

@@ -1,0 +1,1 @@
+Laravel 13 + Livewire 3 components (attributes `#[Layout]`, `#[Locked]`, `#[Title]`), Filament 5 packages as transitive dependencies, PHP 8.3, MySQL-backed inventory model with `InventoryMovement::TYPE_IN_PRODUCTION` / `TYPE_OUT_PRODUCTION` types.

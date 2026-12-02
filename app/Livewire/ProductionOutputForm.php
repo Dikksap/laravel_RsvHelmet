@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Models\Division;
 use App\Models\InventoryMovement;
 use App\Models\Item;
 use App\Services\ProductionOutputService;
@@ -10,6 +11,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 use Livewire\Attributes\Layout;
@@ -22,6 +24,8 @@ use Livewire\Component;
 class ProductionOutputForm extends Component
 {
     public string $recorder_name = '';
+
+    public string $division_id = '';
 
     public string $occurred_at = '';
 
@@ -44,10 +48,26 @@ class ProductionOutputForm extends Component
      */
     public array $lines = [];
 
+    private ?string $resolvedDivisionName = null;
+
     public function mount(): void
     {
         $this->occurred_at = now()->format('Y-m-d\TH:i');
         $this->addLine();
+    }
+
+    /**
+     * Barang hasil produksi selalu milik satu divisi, jadi mengganti divisi
+     * membuang baris yang sudah terisi agar tidak tercampur antar divisi.
+     */
+    public function updatedDivisionId(): void
+    {
+        $this->lines = [];
+        $this->resolvedDivisionName = null;
+
+        $this->addLine();
+
+        $this->resetValidation();
     }
 
     public function addLine(): void
@@ -115,16 +135,15 @@ class ProductionOutputForm extends Component
 
                     $seen[$itemId] = true;
 
-                    $item = Item::query()->with('division:id,name')->find($itemId);
                     $missing = $this->missingSettingLabels(
-                        filled($item?->division_id) ? (int) $item->division_id : null,
+                        $this->divisionId(),
                         (bool) ($line['consume_materials'] ?? true),
                     );
 
                     if ($missing !== []) {
                         $validator->errors()->add(
                             "lines.$index.item_id",
-                            'Pengaturan produksi divisi '.($item?->division?->name ?? 'tanpa divisi').' belum lengkap: '
+                            'Pengaturan produksi divisi '.$this->divisionName().' belum lengkap: '
                                 .implode(', ', $missing).'. Lengkapi di Pengaturan Produksi.',
                         );
                     }
@@ -136,11 +155,9 @@ class ProductionOutputForm extends Component
 
         DB::transaction(function () use (&$recordedIds): void {
             foreach ($this->lines as $index => $line) {
-                $item = Item::query()->find($line['item_id']);
-
                 try {
                     $movement = app(ProductionOutputService::class)->record(
-                        filled($item?->division_id) ? (int) $item->division_id : null,
+                        $this->divisionId(),
                         (string) $line['item_id'],
                         (float) $line['quantity'],
                         $this->occurred_at,
@@ -184,6 +201,7 @@ class ProductionOutputForm extends Component
     {
         return [
             'recorder_name' => ['required', 'string', 'max:100'],
+            'division_id' => ['required', 'integer', Rule::exists('divisions', 'id')->where('is_active', true)],
             'occurred_at' => ['required', 'date'],
             'note' => ['nullable', 'string', 'max:1000'],
             'website' => ['nullable', 'max:0'],
@@ -202,6 +220,9 @@ class ProductionOutputForm extends Component
         return [
             'recorder_name.required' => 'Nama pencatat wajib diisi.',
             'recorder_name.max' => 'Nama pencatat maksimal 100 karakter.',
+            'division_id.required' => 'Divisi wajib dipilih.',
+            'division_id.integer' => 'Divisi yang dipilih tidak valid.',
+            'division_id.exists' => 'Divisi yang dipilih tidak valid.',
             'occurred_at.required' => 'Tanggal & waktu wajib diisi.',
             'occurred_at.date' => 'Tanggal & waktu tidak valid.',
             'note.max' => 'Catatan maksimal 1000 karakter.',
@@ -252,6 +273,11 @@ class ProductionOutputForm extends Component
 
         return view('livewire.production-output-form', [
             'items' => $items,
+            'divisions' => Division::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name']),
+            'divisionName' => $this->divisionName(),
             'searchResults' => $searchResults,
             'previews' => $previews,
             'recordedMovements' => $recordedMovements,
@@ -263,9 +289,14 @@ class ProductionOutputForm extends Component
      */
     private function recordableItems(): Collection
     {
+        if ($this->divisionId() === null) {
+            return new Collection;
+        }
+
         return app(ProductionOutputService::class)
             ->itemsWithCompositionQuery()
             ->where('items.is_active', true)
+            ->where('items.division_id', $this->divisionId())
             ->with(['baseUom:id,code', 'division:id,name'])
             ->orderBy('item_name')
             ->get();
@@ -276,11 +307,16 @@ class ProductionOutputForm extends Component
      */
     private function searchItems(string $term): Collection
     {
+        if ($this->divisionId() === null) {
+            return new Collection;
+        }
+
         $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($term));
 
         return app(ProductionOutputService::class)
             ->itemsWithCompositionQuery()
             ->where('items.is_active', true)
+            ->where('items.division_id', $this->divisionId())
             ->with(['baseUom:id,code', 'division:id,name'])
             ->where(function (Builder $query) use ($escaped): void {
                 $query->where('item_name', 'like', "%{$escaped}%")
@@ -294,6 +330,12 @@ class ProductionOutputForm extends Component
     private function recordableItemRule(): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail): void {
+            if ($this->divisionId() === null) {
+                $fail('Pilih divisi terlebih dahulu.');
+
+                return;
+            }
+
             if (blank($value)) {
                 $fail('Barang wajib dipilih.');
 
@@ -303,13 +345,32 @@ class ProductionOutputForm extends Component
             $exists = app(ProductionOutputService::class)
                 ->itemsWithCompositionQuery()
                 ->where('items.is_active', true)
+                ->where('items.division_id', $this->divisionId())
                 ->whereKey($value)
                 ->exists();
 
             if (! $exists) {
-                $fail('Barang tidak tersedia sebagai hasil produksi. Hanya barang aktif yang memiliki komposisi aktif.');
+                $fail('Barang tidak tersedia pada divisi terpilih. Hanya barang aktif milik divisi ini yang memiliki komposisi aktif.');
             }
         };
+    }
+
+    private function divisionId(): ?int
+    {
+        return filled($this->division_id) ? (int) $this->division_id : null;
+    }
+
+    private function divisionName(): string
+    {
+        $divisionId = $this->divisionId();
+
+        if ($divisionId === null) {
+            return 'tanpa divisi';
+        }
+
+        return $this->resolvedDivisionName ??= Division::query()
+            ->whereKey($divisionId)
+            ->value('name') ?? 'tanpa divisi';
     }
 
     private function composeNote(): string
@@ -348,14 +409,11 @@ class ProductionOutputForm extends Component
      */
     private function linePreview(?Item $item, float $quantity, bool $consumeMaterials): array
     {
-        $setting = app(ProductionOutputService::class)->effectiveSetting(
-            filled($item?->division_id) ? (int) $item->division_id : null,
-        );
+        $divisionId = $this->divisionId();
 
-        $missing = $this->missingSettingLabels(
-            filled($item?->division_id) ? (int) $item->division_id : null,
-            $consumeMaterials,
-        );
+        $setting = app(ProductionOutputService::class)->effectiveSetting($divisionId);
+
+        $missing = $this->missingSettingLabels($divisionId, $consumeMaterials);
 
         $materials = [];
 
@@ -368,7 +426,7 @@ class ProductionOutputForm extends Component
         }
 
         return [
-            'division' => $item?->division?->name ?? 'tanpa divisi',
+            'division' => $this->divisionName(),
             'output_warehouse' => $setting['output_warehouse_name'],
             'material_warehouse' => $setting['material_warehouse_name'],
             'batch' => $setting['production_batch_code'],

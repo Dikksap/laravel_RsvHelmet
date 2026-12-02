@@ -1,0 +1,1 @@
+Run `composer setup` (installs deps, copies `.env.example`, generates key, migrates, installs npm, builds assets). The form is reachable at `/hasil-produksi` without authentication; it is rate-limited to 10 requests per minute via the `throttle:10,1` middleware on the route.

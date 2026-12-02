@@ -5,13 +5,15 @@ namespace App\Services;
 use App\Models\Division;
 use App\Models\InventoryMovement;
 use App\Models\ProductionBatch;
+use App\Models\Warehouse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 
 /**
  * Menyusun data laporan hasil produksi dari filter yang aktif pada halaman
- * Daftar Hasil Produksi (divisi, batch, rentang tanggal, dan pencarian).
+ * Daftar Hasil Produksi (divisi, batch, gudang hasil, rentang tanggal, dan
+ * pencarian).
  */
 class ProductionOutputReportService
 {
@@ -35,6 +37,10 @@ class ProductionOutputReportService
             ->when(
                 filled($filters['production_batch_id'] ?? null),
                 fn (Builder $query): Builder => $query->where('production_batch_id', $filters['production_batch_id']),
+            )
+            ->when(
+                filled($filters['warehouse_id'] ?? null),
+                fn (Builder $query): Builder => $query->where('warehouse_id', $filters['warehouse_id']),
             )
             ->when(
                 filled($filters['from'] ?? null),
@@ -69,7 +75,7 @@ class ProductionOutputReportService
      *     total_quantity: float,
      *     movement_count: int,
      *     period: string,
-     *     filters: array{division: ?string, batch: ?string, from: ?string, until: ?string, search: ?string},
+     *     filters: array{division: ?string, batch: ?string, warehouse: ?string, from: ?string, until: ?string, search: ?string},
      *     generated_at: Carbon
      * }
      */
@@ -115,6 +121,7 @@ class ProductionOutputReportService
             'filters' => [
                 'division' => $this->divisionLabel($filters['division_id'] ?? null),
                 'batch' => $this->batchLabel($filters['production_batch_id'] ?? null),
+                'warehouse' => $this->warehouseLabel($filters['warehouse_id'] ?? null),
                 'from' => filled($filters['from'] ?? null) ? (string) $filters['from'] : null,
                 'until' => filled($filters['until'] ?? null) ? (string) $filters['until'] : null,
                 'search' => filled($filters['search'] ?? null) ? trim((string) $filters['search']) : null,
@@ -160,5 +167,14 @@ class ProductionOutputReportService
         }
 
         return ProductionBatch::query()->whereKey($batchId)->value('batch_code');
+    }
+
+    private function warehouseLabel(mixed $warehouseId): ?string
+    {
+        if (blank($warehouseId)) {
+            return null;
+        }
+
+        return Warehouse::query()->whereKey($warehouseId)->value('name');
     }
 }

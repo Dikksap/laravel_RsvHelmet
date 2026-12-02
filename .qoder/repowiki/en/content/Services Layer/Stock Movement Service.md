@@ -10,22 +10,21 @@
 - [ItemComponent.php](file://app/Models/ItemComponent.php)
 - [StockOpnameService.php](file://app/Services/StockOpnameService.php)
 - [ProductionOutput.php](file://app/Filament/Pages/ProductionOutput.php)
+- [CreateInventoryMovement.php](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php)
+- [InventoryMovementResource.php](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php)
 - [StockMovementTest.php](file://tests/Feature/StockMovementTest.php)
 - [StockOpnameTest.php](file://tests/Feature/StockOpnameTest.php)
 - [ProductionOutputTest.php](file://tests/Feature/ProductionOutputTest.php)
-- [InventoryMovementResource.php](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php)
-- [EditInventoryMovement.php](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php)
-- [CreateInventoryMovement.php](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php)
 </cite>
 
 ## Update Summary
 **Changes Made**   
-- Added comprehensive documentation for the new `ProductionOutputService` integration that provides sophisticated business logic for production output recording
-- Enhanced production output section with detailed material composition calculations, stock validation, and atomic transaction processing
-- Updated architecture overview to show the relationship between `StockMovementService` and `ProductionOutputService`
-- Added new sections covering material preview reports, division-based production settings, and advanced validation rules
-- Enhanced error handling documentation for production-specific scenarios including material shortages and configuration validation
-- Updated dependency analysis to reflect the new service integration and enhanced production capabilities
+- Enhanced documentation for the new `consume_components` field functionality in inventory movements for production output processing
+- Updated production output section to detail material consumption control and component-based automatic stock deduction
+- Added comprehensive coverage of the toggle mechanism for enabling/disabling automatic material consumption
+- Enhanced examples to show both scenarios: with and without automatic material consumption
+- Updated validation rules and error handling for component consumption scenarios
+- Added UI integration details for the `consume_components` toggle field
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -48,18 +47,20 @@ This document explains the `StockMovementService` class, which is responsible fo
 - Error handling and rollback behavior for multi-item transactions
 - Performance considerations for bulk operations and concurrent access
 - Integration with `ProductionOutputService` for sophisticated production output recording with material composition calculations and detailed preview reports
+- **New**: Enhanced support for controlling automatic material consumption through the `consume_components` field, allowing users to record production outputs with or without automatic raw material deduction
 
-The service is designed to keep physical stock balances consistent while maintaining an auditable history of every change through `InventoryMovement` records, with enhanced support for processing multiple items in a single transaction and sophisticated production output handling through dedicated business logic services.
+The service is designed to keep physical stock balances consistent while maintaining an auditable history of every change through `InventoryMovement` records, with enhanced support for processing multiple items in a single transaction and sophisticated production output handling through dedicated business logic services. The new `consume_components` field provides granular control over whether production outputs should automatically deduct required materials from the batch's material warehouse.
 
 ## Project Structure
 The stock movement domain centers around a service layer that coordinates models and database transactions with enhanced production output capabilities:
-- `StockMovementService` orchestrates movement recording (single and bulk), transfer logic, production output, batch association management, and deletion with balance reversal.
+- `StockMovementService` orchestrates movement recording (single and bulk), transfer logic, production output with configurable material consumption, batch association management, and deletion with balance reversal.
 - `ProductionOutputService` provides sophisticated business logic for production output recording, including material composition calculations, stock validation, atomic transaction processing, and detailed material preview reports.
 - `InventoryMovement` represents each recorded change and provides type helpers for incoming/outgoing classification.
 - `InventoryBalance` stores the current on-hand quantity per item and warehouse.
 - `ProductionBatch` and `ItemComponent` support automatic material consumption during production output and batch association management.
 - `StockOpnameService` integrates with stock adjustments and uses movement types for reconciliation.
 - `ProductionOutput` Filament page provides UI integration for production output recording with real-time material preview.
+- **New**: Form fields and UI components now include the `consume_components` toggle for controlling automatic material consumption behavior.
 
 ```mermaid
 graph TB
@@ -72,6 +73,7 @@ end
 subgraph "UI Layer"
 PO["ProductionOutput Page"]
 IMR["InventoryMovementResource"]
+CM["CreateInventoryMovement"]
 end
 subgraph "Domain Models"
 IM["InventoryMovement"]
@@ -92,34 +94,38 @@ SOS --> IB
 CIM --> SMS
 PO --> PS
 PO --> DIV
+CM --> SMS
 ```
 
 **Diagram sources**
-- [StockMovementService.php:18-585](file://app/Services/StockMovementService.php#L18-L585)
-- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
+- [StockMovementService.php:18-591](file://app/Services/StockMovementService.php#L18-L591)
+- [ProductionOutputService.php:15-210](file://app/Services/ProductionOutputService.php#L15-L210)
 - [ProductionOutput.php:28-323](file://app/Filament/Pages/ProductionOutput.php#L28-L323)
-- [InventoryMovement.php:28-190](file://app/Models/InventoryMovement.php#L28-L190)
+- [InventoryMovement.php:28-234](file://app/Models/InventoryMovement.php#L28-L234)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
 - [ProductionBatch.php:22-170](file://app/Models/ProductionBatch.php#L22-L170)
 - [ItemComponent.php:19-86](file://app/Models/ItemComponent.php#L19-L86)
+- [CreateInventoryMovement.php:14-157](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L14-L157)
 
 **Section sources**
-- [StockMovementService.php:18-585](file://app/Services/StockMovementService.php#L18-L585)
-- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
+- [StockMovementService.php:18-591](file://app/Services/StockMovementService.php#L18-L591)
+- [ProductionOutputService.php:15-210](file://app/Services/ProductionOutputService.php#L15-L210)
 - [ProductionOutput.php:28-323](file://app/Filament/Pages/ProductionOutput.php#L28-L323)
-- [InventoryMovement.php:28-190](file://app/Models/InventoryMovement.php#L28-L190)
+- [InventoryMovement.php:28-234](file://app/Models/InventoryMovement.php#L28-L234)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
 - [ProductionBatch.php:22-170](file://app/Models/ProductionBatch.php#L22-L170)
 - [ItemComponent.php:19-86](file://app/Models/ItemComponent.php#L19-L86)
+- [CreateInventoryMovement.php:14-157](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L14-L157)
 
 ## Core Components
-- `StockMovementService`: Provides public methods for recording single movements, bulk multi-item transactions, producing finished goods with automatic material consumption, transferring stock between warehouses, bulk transfers, managing production batch associations, and deleting movements with balance reversal.
-- `ProductionOutputService`: Provides sophisticated business logic for production output recording, including material composition calculations, stock validation, atomic transaction processing, and detailed material preview reports showing required quantities, current stock levels, and shortage calculations.
+- `StockMovementService`: Provides public methods for recording single movements, bulk multi-item transactions, producing finished goods with configurable material consumption, transferring stock between warehouses, bulk transfers, managing production batch associations, and deleting movements with balance reversal.
+- `ProductionOutputService`: Provides sophisticated business logic for production output recording, including material composition calculations, stock validation, atomic transaction processing, and detailed material preview reports.
 - `InventoryMovement`: Defines movement types (purchase in, production in, production out, other out, transfer in/out, adjustment in/out), helper methods for direction checks, signed quantity, and relationships to items, warehouses, batches, opnames, requests, parent movements, and creators.
 - `InventoryBalance`: Stores per-item, per-warehouse on-hand quantities and minimum thresholds; used by the service to enforce non-negative balances.
 - `ProductionBatch` and `ItemComponent`: Provide batch context and component recipes used by production output to calculate required materials and manage batch associations.
 - `StockOpnameService`: Creates stock opname documents and posts adjustments that generate adjustment movements; it complements the movement service rather than replacing it.
 - `ProductionOutput`: Filament page that provides UI integration for production output recording with real-time material preview and validation.
+- **New**: Form integration includes the `consume_components` toggle field that allows users to control whether production outputs automatically deduct materials based on item components.
 
 Key responsibilities:
 - Validate positive quantities and sufficient stock before applying deltas.
@@ -129,27 +135,28 @@ Key responsibilities:
 - Maintain auditability via movement records and optional grouping identifiers.
 - Support reversals when deleting movements or canceling transfers.
 - Manage production batch associations without altering stock quantities or balances.
-- Provide sophisticated production output handling with material composition calculations and preview reports.
+- Provide sophisticated production output handling with configurable material consumption through the `consume_components` field.
 
 **Section sources**
-- [StockMovementService.php:18-585](file://app/Services/StockMovementService.php#L18-L585)
-- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
-- [InventoryMovement.php:33-190](file://app/Models/InventoryMovement.php#L33-L190)
+- [StockMovementService.php:18-591](file://app/Services/StockMovementService.php#L18-L591)
+- [ProductionOutputService.php:15-210](file://app/Services/ProductionOutputService.php#L15-L210)
+- [InventoryMovement.php:33-234](file://app/Models/InventoryMovement.php#L33-L234)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
 - [ProductionBatch.php:59-170](file://app/Models/ProductionBatch.php#L59-L170)
 - [ItemComponent.php:36-86](file://app/Models/ItemComponent.php#L36-L86)
 - [StockOpnameService.php:14-42](file://app/Services/StockOpnameService.php#L14-L42)
 - [ProductionOutput.php:28-323](file://app/Filament/Pages/ProductionOutput.php#L28-L323)
+- [CreateInventoryMovement.php:51-57](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L51-L57)
 
 ## Architecture Overview
-The service enforces a strict separation between business rules and persistence with enhanced multi-item transaction support and sophisticated production output handling:
+The service enforces a strict separation between business rules and persistence with enhanced multi-item transaction support and sophisticated production output handling with configurable material consumption:
 - Input validation occurs early (positive quantity, warehouse constraints, item aggregation).
 - Business rules check availability across all items before mutating state.
 - Database transactions guarantee atomicity across related writes for both single and multi-item operations.
 - Balance updates use row-level locking to prevent race conditions.
 - Batch association updates are performed atomically without affecting stock quantities.
 - Multi-item transactions aggregate quantities, validate all items, and roll back entirely if any item fails validation.
-- Production output processing includes sophisticated material composition calculations, stock validation, and detailed preview reports.
+- Production output processing includes sophisticated material composition calculations, stock validation, and detailed preview reports with configurable material consumption control.
 
 ```mermaid
 sequenceDiagram
@@ -161,10 +168,12 @@ participant DB as "Database"
 participant IM as "InventoryMovement"
 participant IB as "InventoryBalance"
 Caller->>PO : submit production output form
-PO->>POS : record(divisionId, itemId, quantity)
+PO->>POS : record(divisionId, itemId, quantity, consumeComponents)
 POS->>POS : validate components & settings
 POS->>POS : materialPreview() for display
 POS->>SMS : recordProductionOutput(attributes)
+SMS->>SMS : check consume_components flag
+alt consume_components = true
 SMS->>SMS : calculate required materials
 SMS->>SMS : ensureSufficientStock()
 SMS->>DB : begin transaction
@@ -172,6 +181,10 @@ SMS->>IM : create output movement
 loop For each component
 SMS->>IM : create child consumption movement
 SMS->>IB : lockForUpdate() + applyDelta(delta)
+end
+else consume_components = false
+SMS->>DB : begin transaction
+SMS->>IM : create output movement only
 end
 DB-->>SMS : commit
 SMS-->>POS : output movement
@@ -182,7 +195,7 @@ PO-->>Caller : success response
 **Diagram sources**
 - [ProductionOutput.php:144-175](file://app/Filament/Pages/ProductionOutput.php#L144-L175)
 - [ProductionOutputService.php:129-198](file://app/Services/ProductionOutputService.php#L129-L198)
-- [StockMovementService.php:200-273](file://app/Services/StockMovementService.php#L200-L273)
+- [StockMovementService.php:200-279](file://app/Services/StockMovementService.php#L200-L279)
 - [InventoryMovement.php:161-179](file://app/Models/InventoryMovement.php#L161-L179)
 - [InventoryBalance.php:28-35](file://app/Models/InventoryBalance.php#L28-L35)
 
@@ -213,11 +226,11 @@ Common scenarios:
 
 **Section sources**
 - [StockMovementService.php:25-64](file://app/Services/StockMovementService.php#L25-L64)
-- [StockMovementService.php:576-583](file://app/Services/StockMovementService.php#L576-L583)
+- [StockMovementService.php:582-589](file://app/Services/StockMovementService.php#L582-L589)
 - [InventoryMovement.php:161-179](file://app/Models/InventoryMovement.php#L161-L179)
 
 ### Multi-Item Transaction Recording (`recordMany`)
-**Updated** - New method for processing multiple items in a single atomic transaction
+**Updated** - Enhanced with `consume_components` field support for production output processing
 
 Purpose:
 - Record multiple inventory movements in a single transaction with shared attributes and automatic quantity aggregation.
@@ -227,9 +240,10 @@ Behavior:
 - Aggregates quantities for duplicate items using `aggregateItemQuantities()`.
 - Requires at least one valid item with positive quantity.
 - Extracts shared attributes (type, warehouse_id, production_batch_id, vendor_id, etc.).
+- **New**: Checks for `consume_components` flag when type is production input and production batch is provided.
 - For outgoing transactions, validates sufficient stock across all items using `ensureSufficientStock()`.
 - Processes each aggregated item within a single database transaction.
-- Supports automatic material consumption for production output when enabled.
+- Supports automatic material consumption for production output when enabled via `consume_components` flag.
 
 Data consistency:
 - Entire operation runs in a single database transaction.
@@ -246,6 +260,7 @@ Common scenarios:
 - Bulk purchase receipts from a single vendor.
 - Multiple item withdrawals for production or other purposes.
 - Consolidated stock adjustments for multiple SKUs.
+- **New**: Bulk production output recording with configurable material consumption.
 
 ```mermaid
 flowchart TD
@@ -253,15 +268,20 @@ Start(["Start recordMany"]) --> ValidateType["Validate transaction type"]
 ValidateType --> Aggregate["aggregateItemQuantities()"]
 Aggregate --> AnyItems{"Any valid items?"}
 AnyItems --> |No| ThrowNoItems["Throw ValidationException"]
-AnyItems --> |Yes| CheckOutgoing{"Is outgoing type?"}
+AnyItems --> |Yes| CheckConsume{"Is production input<br/>with consume_components?"}
+CheckConsume --> |Yes| BeginTx["Begin transaction"]
+CheckConsume --> |No| CheckOutgoing{"Is outgoing type?"}
 CheckOutgoing --> |Yes| EnsureStock["ensureSufficientStock()"]
-CheckOutgoing --> |No| BeginTx["Begin transaction"]
+CheckOutgoing --> |No| BeginTx
 EnsureStock --> Shortage{"Any shortage?"}
 Shortage --> |Yes| ThrowShortage["Throw ValidationException"]
 Shortage --> |No| BeginTx
 BeginTx --> LoopItems["Loop aggregated items"]
-LoopItems --> RecordEach["record() or recordProductionOutput()"]
-RecordEach --> Commit["Commit transaction"]
+LoopItems --> ConsumeCheck{"consume_components = true?"}
+ConsumeCheck --> |Yes| RecordProduction["recordProductionOutput()"]
+ConsumeCheck --> |No| RecordSimple["record()"]
+RecordProduction --> Commit["Commit transaction"]
+RecordSimple --> Commit
 Commit --> End(["Return array of movements"])
 ```
 
@@ -326,14 +346,14 @@ Common scenarios:
 - [StockMovementService.php:163-190](file://app/Services/StockMovementService.php#L163-L190)
 
 ### Production Output with Automatic Material Consumption (`recordProductionOutput`)
-**Updated** - Enhanced with sophisticated material composition calculations and validation
+**Updated** - Enhanced with configurable material consumption control via `consume_components` field
 
 Purpose:
-- Record finished goods output and automatically consume required materials from the batch's material warehouse.
+- Record finished goods output with optional automatic consumption of required materials from the batch's material warehouse, controlled by the `consume_components` attribute.
 
 Behavior:
 - Loads the product item with its active components and the production batch.
-- If no item or batch is provided, falls back to simple recording.
+- **New**: Checks the `consume_components` attribute first; if false, falls back to simple recording without material consumption.
 - Calculates required material quantities based on component ratios and output quantity.
 - Pre-validates material availability; throws validation error if any component is short.
 - Records the output movement and then records child consumption movements linked by `parent_movement_id`.
@@ -345,14 +365,16 @@ Data consistency:
 
 Validation rules:
 - Quantity must be positive.
-- Each required material must have sufficient on-hand quantity.
+- Each required material must have sufficient on-hand quantity (only when `consume_components` is true).
 
 Common scenario:
-- Producing a batch of finished goods consumes raw materials proportionally.
+- Producing a batch of finished goods consumes raw materials proportionally when `consume_components` is enabled.
 
 ```mermaid
 flowchart TD
-Start(["Start recordProductionOutput"]) --> LoadItem["Load item with components<br/>and production batch"]
+Start(["Start recordProductionOutput"]) --> CheckConsume{"consume_components = true?"}
+CheckConsume --> |No| SimpleRecord["Fallback to record(attributes)"]
+CheckConsume --> |Yes| LoadItem["Load item with components<br/>and production batch"]
 LoadItem --> HasContext{"Has item and batch?"}
 HasContext --> |No| Fallback["Fallback to record(attributes)"]
 HasContext --> |Yes| Calculate["Calculate required materials<br/>by component ratio"]
@@ -364,20 +386,22 @@ BeginTx --> RecordOutput["Record output movement"]
 RecordOutput --> ConsumeMaterials["Record child consumption movements"]
 ConsumeMaterials --> Commit["Commit transaction"]
 Commit --> End(["Return output movement"])
+SimpleRecord --> End
+Fallback --> End
 ```
 
 **Diagram sources**
-- [StockMovementService.php:200-273](file://app/Services/StockMovementService.php#L200-L273)
+- [StockMovementService.php:200-279](file://app/Services/StockMovementService.php#L200-L279)
 - [ProductionBatch.php:59-82](file://app/Models/ProductionBatch.php#L59-L82)
 - [ItemComponent.php:36-44](file://app/Models/ItemComponent.php#L36-L44)
 
 **Section sources**
-- [StockMovementService.php:200-273](file://app/Services/StockMovementService.php#L200-L273)
+- [StockMovementService.php:200-279](file://app/Services/StockMovementService.php#L200-L279)
 - [StockMovementTest.php:450-493](file://tests/Feature/StockMovementTest.php#L450-L493)
 - [StockMovementTest.php:518-540](file://tests/Feature/StockMovementTest.php#L518-L540)
 
 ### Production Output Service Integration (`ProductionOutputService`)
-**New** - Sophisticated business logic service for production output recording
+**Updated** - Enhanced with `consume_components` parameter support
 
 Purpose:
 - Provide sophisticated business logic for production output recording, including material composition calculations, stock validation, atomic transaction processing, and detailed material preview reports.
@@ -388,6 +412,7 @@ Behavior:
 - Provides material preview reports showing required quantities, current stock levels, and shortage calculations.
 - Records production outputs with automatic material consumption and batch management.
 - Integrates with `StockMovementService` for actual movement recording.
+- **New**: Passes `consume_components` parameter to control automatic material consumption behavior.
 
 Key features:
 - Division-based production settings with warehouse and batch management.
@@ -395,17 +420,19 @@ Key features:
 - Comprehensive validation for production configurations.
 - Atomic transaction processing for production outputs.
 - Integration with existing stock movement infrastructure.
+- **New**: Configurable material consumption control through `consume_components` parameter.
 
 Validation rules:
 - Items must have active compositions and be stockable.
 - Production settings must be configured for the selected division.
-- Materials must have sufficient stock for the requested quantity.
+- Materials must have sufficient stock for the requested quantity (when `consume_components` is true).
 - Production batches must be valid and not cancelled.
 
 Common scenarios:
 - Recording production output for finished goods with automatic material consumption.
 - Semi-material production where components are consumed from raw materials.
 - Division-specific production workflows with custom warehouse assignments.
+- **New**: Production output recording without automatic material consumption when `consume_components` is disabled.
 
 ```mermaid
 flowchart TD
@@ -413,16 +440,16 @@ Start(["Start ProductionOutputService.record"]) --> ValidateItem["Validate item 
 ValidateItem --> GetSettings["Get effective production settings"]
 GetSettings --> ValidateSettings["Validate settings completeness"]
 ValidateSettings --> ValidateBatch["Validate production batch"]
-ValidateBatch --> CallMovement["Call StockMovementService.recordProductionOutput"]
+ValidateBatch --> CallMovement["Call StockMovementService.recordProductionOutput<br/>with consume_components flag"]
 CallMovement --> ReturnMovement["Return movement"]
 ```
 
 **Diagram sources**
 - [ProductionOutputService.php:129-198](file://app/Services/ProductionOutputService.php#L129-L198)
-- [StockMovementService.php:200-273](file://app/Services/StockMovementService.php#L200-L273)
+- [StockMovementService.php:200-279](file://app/Services/StockMovementService.php#L200-L279)
 
 **Section sources**
-- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
+- [ProductionOutputService.php:15-210](file://app/Services/ProductionOutputService.php#L15-L210)
 - [ProductionOutputTest.php:31-64](file://tests/Feature/ProductionOutputTest.php#L31-L64)
 - [ProductionOutputTest.php:236-253](file://tests/Feature/ProductionOutputTest.php#L236-L253)
 
@@ -522,10 +549,10 @@ SMS-->>Caller : [outbound, inbound]
 ```
 
 **Diagram sources**
-- [StockMovementService.php:281-335](file://app/Services/StockMovementService.php#L281-L335)
+- [StockMovementService.php:287-341](file://app/Services/StockMovementService.php#L287-L341)
 
 **Section sources**
-- [StockMovementService.php:281-335](file://app/Services/StockMovementService.php#L281-L335)
+- [StockMovementService.php:287-341](file://app/Services/StockMovementService.php#L287-L341)
 - [StockMovementTest.php:88-113](file://tests/Feature/StockMovementTest.php#L88-L113)
 
 ### Bulk Transfers (`transferMany`)
@@ -562,10 +589,10 @@ Commit --> End(["Return array of movement pairs"])
 ```
 
 **Diagram sources**
-- [StockMovementService.php:343-425](file://app/Services/StockMovementService.php#L343-L425)
+- [StockMovementService.php:349-431](file://app/Services/StockMovementService.php#L349-L431)
 
 **Section sources**
-- [StockMovementService.php:343-425](file://app/Services/StockMovementService.php#L343-L425)
+- [StockMovementService.php:349-431](file://app/Services/StockMovementService.php#L349-L431)
 
 ### Production Batch Association Management (`updateBatch`)
 Purpose:
@@ -607,12 +634,12 @@ BulkUpdate --> ReturnCount["Return affected count"]
 ```
 
 **Diagram sources**
-- [StockMovementService.php:464-491](file://app/Services/StockMovementService.php#L464-L491)
-- [StockMovementService.php:498-506](file://app/Services/StockMovementService.php#L498-L506)
+- [StockMovementService.php:470-497](file://app/Services/StockMovementService.php#L470-L497)
+- [StockMovementService.php:504-512](file://app/Services/StockMovementService.php#L504-L512)
 
 **Section sources**
-- [StockMovementService.php:464-491](file://app/Services/StockMovementService.php#L464-L491)
-- [StockMovementService.php:498-506](file://app/Services/StockMovementService.php#L498-L506)
+- [StockMovementService.php:470-497](file://app/Services/StockMovementService.php#L470-L497)
+- [StockMovementService.php:504-512](file://app/Services/StockMovementService.php#L504-L512)
 - [InventoryMovementResource.php:472-492](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L472-L492)
 - [EditInventoryMovement.php:66-75](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L66-L75)
 
@@ -646,10 +673,10 @@ ReverseMain --> End(["Done"])
 ```
 
 **Diagram sources**
-- [StockMovementService.php:431-456](file://app/Services/StockMovementService.php#L431-L456)
+- [StockMovementService.php:437-462](file://app/Services/StockMovementService.php#L437-L462)
 
 **Section sources**
-- [StockMovementService.php:431-456](file://app/Services/StockMovementService.php#L431-L456)
+- [StockMovementService.php:437-462](file://app/Services/StockMovementService.php#L437-L462)
 - [StockMovementTest.php:115-157](file://tests/Feature/StockMovementTest.php#L115-L157)
 
 ### Stock Adjustment via Stock Opname
@@ -674,8 +701,51 @@ Common scenario:
 - [StockOpnameTest.php:124-180](file://tests/Feature/StockOpnameTest.php#L124-L180)
 - [StockOpnameTest.php:182-215](file://tests/Feature/StockOpnameTest.php#L182-L215)
 
+### Form Integration for `consume_components` Field
+**New** - UI integration for controlling automatic material consumption
+
+Purpose:
+- Provide user interface controls for toggling automatic material consumption during production output recording.
+
+Behavior:
+- Displays a toggle field labeled "Potong material sesuai komposisi" (Cut materials according to composition).
+- Shows the field only for production input movements with a selected production batch.
+- Defaults to enabled (true) for automatic material consumption.
+- Provides helper text explaining that active materials in item composition will be automatically deducted from the batch's material warehouse.
+- Integrates with the component consumption preview to show what materials will be consumed.
+
+Validation rules:
+- Field is only visible for production input movements with production batch selected.
+- Field is hidden for external mode operations.
+- Default value is true for automatic material consumption.
+
+Common scenarios:
+- Users can choose to record production output without automatically consuming materials.
+- Production managers can control whether material consumption happens automatically or manually.
+- Quality control scenarios where materials are tracked separately from production output.
+
+```mermaid
+flowchart TD
+Start(["Form renders"]) --> CheckType{"Type = IN_PRODUCTION?"}
+CheckType --> |No| HideField["Hide consume_components field"]
+CheckType --> |Yes| CheckBatch{"Has production_batch_id?"}
+CheckBatch --> |No| HideField
+CheckBatch --> |Yes| CheckExternal{"External mode?"}
+CheckExternal --> |Yes| HideField
+CheckExternal --> |No| ShowField["Show consume_components toggle<br/>default = true"]
+ShowField --> Preview["Show component_consumption_preview"]
+```
+
+**Diagram sources**
+- [InventoryMovementResource.php:272-286](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L272-L286)
+- [CreateInventoryMovement.php:51-57](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L51-L57)
+
+**Section sources**
+- [InventoryMovementResource.php:272-286](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L272-L286)
+- [CreateInventoryMovement.php:51-57](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L51-L57)
+
 ## Dependency Analysis
-The service depends on several models and utilities with enhanced production output integration:
+The service depends on several models and utilities with enhanced production output integration and configurable material consumption:
 - `InventoryMovement` for movement creation and type classification.
 - `InventoryBalance` for reading and updating on-hand quantities.
 - `ProductionBatch` and `ItemComponent` for production output material calculation and batch association management.
@@ -683,6 +753,7 @@ The service depends on several models and utilities with enhanced production out
 - Laravel's `DB::transaction` for atomicity.
 - `ValidationException` for structured validation errors.
 - `CreateInventoryMovement` for UI integration and routing to appropriate service methods.
+- **New**: Form integration includes the `consume_components` field handling for production output scenarios.
 
 ```mermaid
 classDiagram
@@ -747,18 +818,18 @@ CreateInventoryMovement --> StockMovementService : "calls"
 ```
 
 **Diagram sources**
-- [StockMovementService.php:18-585](file://app/Services/StockMovementService.php#L18-L585)
-- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
-- [InventoryMovement.php:33-190](file://app/Models/InventoryMovement.php#L33-L190)
+- [StockMovementService.php:18-591](file://app/Services/StockMovementService.php#L18-L591)
+- [ProductionOutputService.php:15-210](file://app/Services/ProductionOutputService.php#L15-L210)
+- [InventoryMovement.php:33-234](file://app/Models/InventoryMovement.php#L33-L234)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
 - [ProductionBatch.php:22-170](file://app/Models/ProductionBatch.php#L22-L170)
 - [ItemComponent.php:19-86](file://app/Models/ItemComponent.php#L19-L86)
 - [CreateInventoryMovement.php:14-157](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L14-L157)
 
 **Section sources**
-- [StockMovementService.php:18-585](file://app/Services/StockMovementService.php#L18-L585)
-- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
-- [InventoryMovement.php:33-190](file://app/Models/InventoryMovement.php#L33-L190)
+- [StockMovementService.php:18-591](file://app/Services/StockMovementService.php#L18-L591)
+- [ProductionOutputService.php:15-210](file://app/Services/ProductionOutputService.php#L15-L210)
+- [InventoryMovement.php:33-234](file://app/Models/InventoryMovement.php#L33-L234)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
 - [ProductionBatch.php:22-170](file://app/Models/ProductionBatch.php#L22-L170)
 - [ItemComponent.php:19-86](file://app/Models/ItemComponent.php#L19-L86)
@@ -775,6 +846,7 @@ CreateInventoryMovement --> StockMovementService : "calls"
 - Early validation: Multi-item transactions validate all items before committing any changes, preventing partial updates.
 - Production output optimization: `ProductionOutputService` uses efficient queries for material previews and leverages existing stock movement infrastructure.
 - Division settings caching: Effective production settings are retrieved efficiently with proper fallback handling.
+- **New**: Conditional material consumption logic avoids unnecessary component calculations when `consume_components` is disabled.
 
 Recommendations:
 - Prefer `recordMany()` for recording multiple items to reduce transaction overhead.
@@ -785,8 +857,7 @@ Recommendations:
 - Use background jobs for very large reconciliations or mass adjustments to keep request latency low.
 - Utilize `ProductionOutputService` for complex production workflows to leverage built-in validation and preview capabilities.
 - Cache production settings when dealing with frequent production output operations.
-
-[No sources needed since this section provides general guidance]
+- **New**: Disable `consume_components` for production outputs where material consumption is handled separately to improve performance.
 
 ## Troubleshooting Guide
 Common errors and their causes:
@@ -802,6 +873,7 @@ Common errors and their causes:
 - Production output validation failure: Occurs when item lacks active composition or production settings are incomplete.
 - Material shortage in production: Occurs when required materials have insufficient stock for production output.
 - Division settings missing: Occurs when production settings are not configured for the selected division.
+- **New**: `consume_components` field visibility issues: Occurs when the field is not displayed due to incorrect form state or external mode.
 
 Resolution steps:
 - Verify input quantities and ensure they are positive.
@@ -817,6 +889,7 @@ Resolution steps:
 - Configure production settings for divisions including material warehouse, output warehouse, and production batch.
 - Verify material availability before submitting production outputs.
 - Use material preview functionality to check stock requirements before submission.
+- **New**: Check form state to ensure `consume_components` field is properly visible and configured for production input movements with production batches.
 
 Operational tips:
 - Use movement references and notes to trace the source of changes.
@@ -828,33 +901,33 @@ Operational tips:
 - Use `ProductionOutputService.materialPreview()` for real-time material availability checking.
 - Configure division-specific production settings for organized production workflows.
 - Monitor production output validation errors for configuration issues.
+- **New**: Use the `consume_components` toggle to control automatic material consumption behavior based on operational requirements.
 
 **Section sources**
 - [StockMovementService.php:25-64](file://app/Services/StockMovementService.php#L25-L64)
 - [StockMovementService.php:73-127](file://app/Services/StockMovementService.php#L73-L127)
 - [StockMovementService.php:134-156](file://app/Services/StockMovementService.php#L134-L156)
 - [StockMovementService.php:163-190](file://app/Services/StockMovementService.php#L163-L190)
-- [StockMovementService.php:281-335](file://app/Services/StockMovementService.php#L281-L335)
-- [StockMovementService.php:343-425](file://app/Services/StockMovementService.php#L343-L425)
-- [StockMovementService.php:431-456](file://app/Services/StockMovementService.php#L431-L456)
-- [StockMovementService.php:464-491](file://app/Services/StockMovementService.php#L464-L491)
+- [StockMovementService.php:287-341](file://app/Services/StockMovementService.php#L287-L341)
+- [StockMovementService.php:349-431](file://app/Services/StockMovementService.php#L349-L431)
+- [StockMovementService.php:437-462](file://app/Services/StockMovementService.php#L437-L462)
+- [StockMovementService.php:470-497](file://app/Services/StockMovementService.php#L470-L497)
 - [ProductionOutputService.php:129-198](file://app/Services/ProductionOutputService.php#L129-L198)
 - [StockMovementTest.php:66-80](file://tests/Feature/StockMovementTest.php#L66-L80)
 - [StockMovementTest.php:224-271](file://tests/Feature/StockMovementTest.php#L224-L271)
 - [StockMovementTest.php:345-394](file://tests/Feature/StockMovementTest.php#L345-L394)
 - [ProductionOutputTest.php:181-253](file://tests/Feature/ProductionOutputTest.php#L181-L253)
+- [InventoryMovementResource.php:272-286](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L272-L286)
 
 ## Conclusion
 `StockMovementService` provides robust, transactional inventory movement handling with clear validation rules and strong consistency guarantees. It supports:
 - Simple movement recording with automatic balance updates
 - Multi-item transaction recording with quantity aggregation and atomic validation
-- Production output with automatic material consumption
+- Production output with configurable material consumption through the `consume_components` field
 - Inter-warehouse transfers with paired movements and grouping
 - Bulk transfers for efficiency
 - Production batch association management without affecting stock quantities
 - Safe deletion and reversal with protection against negative balances
 - Integration with `ProductionOutputService` for sophisticated production output handling
 
-The enhanced integration with `ProductionOutputService` significantly improves production workflow capabilities by providing sophisticated business logic for production output recording, including material composition calculations, stock validation, atomic transaction processing, and detailed material preview reports showing required quantities, current stock levels, and shortage calculations. Together with `InventoryMovement`, `InventoryBalance`, `ProductionBatch`, `ItemComponent`, `StockOpnameService`, `ProductionOutput`, and `CreateInventoryMovement`, the system ensures accurate, auditable, and reliable stock management across diverse operational scenarios with enhanced production output capabilities.
-
-[No sources needed since this section summarizes without analyzing specific files]
+The enhanced integration with the `consume_components` field significantly improves production workflow flexibility by allowing users to control whether production outputs automatically consume materials based on item components. When enabled, the service calculates required materials from item components and automatically deducts them from the batch's material warehouse. When disabled, production outputs are recorded without automatic material consumption, providing manual control over material tracking. Together with `InventoryMovement`, `InventoryBalance`, `ProductionBatch`, `ItemComponent`, `StockOpnameService`, `ProductionOutput`, `CreateInventoryMovement`, and the new form integration, the system ensures accurate, auditable, and reliable stock management across diverse operational scenarios with enhanced production output capabilities and flexible material consumption control.

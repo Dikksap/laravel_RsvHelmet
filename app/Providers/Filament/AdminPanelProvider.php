@@ -11,6 +11,8 @@ use App\Filament\Widgets\RecentMovementsTable;
 use App\Http\Controllers\DeliveryPdfController;
 use App\Http\Controllers\ProductionOutputReportExcelController;
 use App\Http\Controllers\ProductionOutputReportPdfController;
+use App\Http\Controllers\StockTransactionReportExcelController;
+use App\Http\Controllers\StockTransactionReportPdfController;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -79,6 +81,10 @@ class AdminPanelProvider extends PanelProvider
                     ->name('production-output.report');
                 Route::get('laporan/hasil-produksi/excel', ProductionOutputReportExcelController::class)
                     ->name('production-output.excel');
+                Route::get('laporan/transaksi-stok', StockTransactionReportPdfController::class)
+                    ->name('stock-transactions.report');
+                Route::get('laporan/transaksi-stok/excel', StockTransactionReportExcelController::class)
+                    ->name('stock-transactions.excel');
             })
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

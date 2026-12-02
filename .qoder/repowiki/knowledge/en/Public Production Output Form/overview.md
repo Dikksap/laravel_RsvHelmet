@@ -1,0 +1,1 @@
+Guest-accessible Livewire form at /hasil-produksi that records multiple production output lines per submission, resolving division-based settings and writing inventory movements through the production service.

@@ -258,6 +258,10 @@
                         <span class="production-report-value">{{ $filters['batch'] ?? 'Semua batch' }}</span>
                     </div>
                     <div class="production-report-meta-item">
+                        <span class="production-report-label">Gudang hasil</span>
+                        <span class="production-report-value">{{ $filters['warehouse'] ?? 'Semua gudang' }}</span>
+                    </div>
+                    <div class="production-report-meta-item">
                         <span class="production-report-label">Jumlah catatan</span>
                         <span class="production-report-value">{{ Number::format($movement_count, locale: app()->getLocale()) }}</span>
                     </div>

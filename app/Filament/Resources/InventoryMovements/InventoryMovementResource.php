@@ -41,6 +41,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
 use Filament\Support\Exceptions\Halt;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -407,6 +408,26 @@ class InventoryMovementResource extends Resource
                     ->relationship('productionBatch', 'batch_code')
                     ->searchable()
                     ->preload(),
+                Filter::make('occurred_at')
+                    ->label('Rentang tanggal')
+                    ->schema([
+                        DatePicker::make('from')
+                            ->label('Dari tanggal')
+                            ->placeholder('Semua tanggal'),
+                        DatePicker::make('until')
+                            ->label('Sampai tanggal')
+                            ->placeholder('Semua tanggal'),
+                    ])
+                    ->columns(2)
+                    ->query(fn (Builder $query, array $data): Builder => $query
+                        ->when(
+                            filled($data['from'] ?? null),
+                            fn (Builder $query): Builder => $query->whereDate('occurred_at', '>=', $data['from']),
+                        )
+                        ->when(
+                            filled($data['until'] ?? null),
+                            fn (Builder $query): Builder => $query->whereDate('occurred_at', '<=', $data['until']),
+                        )),
             ])
             ->recordActions([
                 EditAction::make()

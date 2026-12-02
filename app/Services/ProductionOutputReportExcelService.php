@@ -155,6 +155,7 @@ class ProductionOutputReportExcelService
             Row::fromValues(),
             $this->metaRow('Divisi', $filters['division'] ?? 'Semua divisi'),
             $this->metaRow('Batch produksi', $filters['batch'] ?? 'Semua batch'),
+            $this->metaRow('Gudang hasil', $filters['warehouse'] ?? 'Semua gudang'),
             $this->metaRow('Jumlah catatan', $report['movement_count'], $this->countBoldStyle),
         ];
 

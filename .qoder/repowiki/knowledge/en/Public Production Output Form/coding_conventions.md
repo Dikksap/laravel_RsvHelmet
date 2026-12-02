@@ -1,0 +1,5 @@
+- Per-line state is stored as associative arrays inside a Livewire `public array $lines` property, with a monotonically increasing `nextLineKey` used as the `wire:key` anchor so reordering/removal survives re-renders.
+- Domain validation failures from services are caught as `ValidationException` and re-mapped onto `lines.{index}.{field}` keys so Livewire can display them next to the offending row.
+- Division-scoped data is resolved through `ProductionOutputService::effectiveSetting($divisionId)`, which always falls back to the `division_id IS NULL` default row rather than failing when no per-division setting exists.
+- Material consumption is opt-in per line via a `consume_materials` boolean; when false the service short-circuits to a plain `record()` call instead of walking `ItemComponent` rows.
+- User-facing messages are written in Indonesian and returned through Livewire's `messages()` array keyed by rule path, while service-level exceptions carry localized strings for the same fields.

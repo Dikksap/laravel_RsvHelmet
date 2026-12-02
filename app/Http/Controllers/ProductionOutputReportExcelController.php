@@ -17,6 +17,7 @@ class ProductionOutputReportExcelController extends Controller
         $report = $reports->build([
             'division_id' => $request->query('division_id'),
             'production_batch_id' => $request->query('production_batch_id'),
+            'warehouse_id' => $request->query('warehouse_id'),
             'from' => $request->query('from'),
             'until' => $request->query('until'),
             'search' => $request->query('search'),
