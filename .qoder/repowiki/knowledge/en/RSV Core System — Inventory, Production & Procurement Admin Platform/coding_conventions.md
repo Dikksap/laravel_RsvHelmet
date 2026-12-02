@@ -1,5 +1,0 @@
-- Each Filament resource lives under `app/Filament/Resources/{Entity}/` with a `{Entity}Resource.php` and a `Pages/` subdirectory containing `Create{Entity}.php`, `Edit{Entity}.php`, `List{Entity}.php`.
-- Complex business operations are delegated to classes in `app/Services` (e.g. `BomExplosionService`, `StockMovementService`, `ExternalBarangSyncService`) rather than being implemented inside controllers or Filament resources.
-- Database changes follow timestamp-prefixed migration files under `database/migrations/` grouped by feature date (e.g. `2026_11_19_*` for item requests, `2026_11_23_*` for external mappings).
-- Every model has a matching factory under `database/factories/` named `{Model}Factory.php` to support tests and seeders.
-- Filament panel configuration is centralized in `AdminPanelProvider` using `discoverResources`, `discoverPages`, and `discoverWidgets` with explicit navigation groups instead of per-resource registration.

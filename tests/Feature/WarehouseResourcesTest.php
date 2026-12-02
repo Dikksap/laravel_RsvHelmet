@@ -11,6 +11,7 @@ use App\Filament\Pages\InventoryBalanceSummary;
 use App\Filament\Pages\ItemRequestSettings;
 use App\Filament\Pages\ItemRequestSummary;
 use App\Filament\Pages\ProductionOutput;
+use App\Filament\Pages\ProductionOutputSummary;
 use App\Filament\Pages\ProductionSettings;
 use App\Filament\Pages\StockCard;
 use App\Filament\Resources\Brands\BrandResource;
@@ -99,6 +100,7 @@ class WarehouseResourcesTest extends TestCase
             DeliveryResource::class => ['Pengiriman', 'Daftar Pengiriman'],
             ProductionBatchResource::class => ['Produksi', 'Batch Produksi'],
             ProductionOutput::class => ['Produksi', 'Hasil Produksi'],
+            ProductionOutputSummary::class => ['Produksi', 'Daftar Hasil Produksi'],
             ProductionSettings::class => ['Produksi', 'Pengaturan Produksi'],
             BomBuilder::class => ['Produksi', 'Komposisi Barang'],
             BatchRealization::class => ['Produksi', 'Laporan Realisasi'],

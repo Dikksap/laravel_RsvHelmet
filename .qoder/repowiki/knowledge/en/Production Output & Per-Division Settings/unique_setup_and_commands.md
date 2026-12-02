@@ -1,0 +1,1 @@
+Composer scripts: `composer setup` runs install, key generate, migrate, npm install, and build; `composer dev` starts Laravel's dev server; `composer test` clears config then runs PHPUnit. Production deploys via `docker-compose.prod.yml` with Nginx + PHP-FPM + Supervisor (`docker/production/`).

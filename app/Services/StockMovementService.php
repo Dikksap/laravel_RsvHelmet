@@ -193,7 +193,9 @@ class StockMovementService
      * Catat hasil produksi. Bila batch dipilih dan barang punya komposisi aktif,
      * material otomatis dikurangi dari gudang material batch. Atribut
      * `material_warehouse_id` opsional menimpa gudang material batch, dipakai
-     * modul hasil produksi untuk mengikuti pengaturan per divisi.
+     * modul hasil produksi untuk mengikuti pengaturan per divisi. Atribut
+     * `consume_components` bernilai false membuat hasil produksi dicatat tanpa
+     * memotong material.
      *
      * @param  array<string, mixed>  $attributes
      */
@@ -202,6 +204,10 @@ class StockMovementService
         $quantity = (float) ($attributes['quantity'] ?? 0);
 
         $this->ensurePositiveQuantity($quantity);
+
+        if (! (bool) ($attributes['consume_components'] ?? true)) {
+            return $this->record($attributes);
+        }
 
         $item = Item::query()
             ->with('components.componentItem')

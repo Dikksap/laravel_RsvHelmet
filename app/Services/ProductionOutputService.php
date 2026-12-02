@@ -122,7 +122,8 @@ class ProductionOutputService
 
     /**
      * Catat satu hasil produksi memakai gudang material, gudang hasil, dan
-     * batch dari pengaturan produksi divisi terkait.
+     * batch dari pengaturan produksi divisi terkait. Bila `$consumeMaterials`
+     * dimatikan, hanya barang hasil yang masuk tanpa memotong material.
      *
      * @throws ValidationException
      */
@@ -132,6 +133,7 @@ class ProductionOutputService
         float $quantity,
         ?string $occurredAt = null,
         ?string $note = null,
+        bool $consumeMaterials = true,
     ): InventoryMovement {
         if ($quantity <= 0) {
             throw ValidationException::withMessages([
@@ -167,7 +169,7 @@ class ProductionOutputService
             ]);
         }
 
-        if ($setting['material_warehouse_id'] === null) {
+        if ($consumeMaterials && $setting['material_warehouse_id'] === null) {
             throw ValidationException::withMessages([
                 'division_id' => "Gudang material untuk divisi {$divisionName} belum diatur di Pengaturan Produksi.",
             ]);
@@ -189,11 +191,13 @@ class ProductionOutputService
             'material_warehouse_id' => $setting['material_warehouse_id'],
             'quantity' => $quantity,
             'production_batch_id' => $batchId,
+            'consume_components' => $consumeMaterials,
             'occurred_at' => filled($occurredAt) ? $occurredAt : now(),
             'reference' => 'PRODUKSI-'.$batch?->batch_code,
             'note' => filled($note)
                 ? $note
-                : "Hasil produksi divisi {$divisionName} (batch {$batch?->batch_code})",
+                : "Hasil produksi divisi {$divisionName} (batch {$batch?->batch_code})"
+                    .($consumeMaterials ? '' : ' tanpa potong material'),
         ]);
     }
 

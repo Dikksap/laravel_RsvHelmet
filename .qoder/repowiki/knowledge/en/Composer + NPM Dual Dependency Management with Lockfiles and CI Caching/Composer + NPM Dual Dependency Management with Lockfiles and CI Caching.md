@@ -10,70 +10,68 @@ source_files:
     - package.json
     - package-lock.json
     - .npmrc
+    - Dockerfile.prod
     - .github/workflows/ci-cd.yml
-    - Dockerfile
+    - boost.json
 ---
 
 ## Approach
 
-The project uses two independent package managers:
+This Laravel project uses two independent package managers:
 
 - **PHP dependencies** via Composer (`composer.json` + `composer.lock`).
-- **Frontend assets** via npm (`package.json` + `package-lock.json`) managed by Vite.
+- **Frontend assets** via NPM/Vite (`package.json` + `package-lock.json`).
 
-There is no vendoring of PHP packages into the repository — Composer resolves from Packagist (no private registry or `repositories` entries in `composer.json`). Frontend assets are built into `public/build/` and `public/js/filament/`, but the source `node_modules` are not committed.
+There is no vendoring of PHP source code into the repo (no `vendor/` committed), and no private Composer registry or `GOPRIVATE`-style configuration — all packages are resolved from Packagist and the public npm registry.
 
-## Key Files
+## Key files
 
-- `composer.json` — declares runtime and dev dependencies, autoload PSR-4 mappings, Composer scripts, and plugin allowlist.
-- `composer.lock` — pinned lockfile for reproducible installs.
-- `package.json` — declares Vite/Tailwind build tooling as `devDependencies` plus an `optionalDependency` (`@laravel/multiplex`).
-- `package-lock.json` — npm lockfile.
-- `.npmrc` — sets `ignore-scripts=true` and `audit=true` globally for npm.
-- `.github/workflows/ci-cd.yml` — orchestrates dependency installation in CI.
-- `Dockerfile` / `Dockerfile.prod` — container images that install both Composer and npm deps at build time.
+- `composer.json` — declares runtime and dev dependencies, autoload PSR-4 namespaces, Composer scripts, plugin allowlist, and stability settings.
+- `composer.lock` — pinned dependency tree (committed to the repo).
+- `package.json` — declares Vite/Tailwind devDependencies plus an optional `@laravel/multiplex` dependency.
+- `package-lock.json` — pinned npm dependency tree (committed).
+- `.npmrc` — sets `ignore-scripts=true` and `audit=true` for npm installs.
+- `Dockerfile.prod` — multi-stage build that copies only `composer.json` + `composer.lock` into the Composer stage and `package*.json` into the Node stage, then copies built artifacts back into the runtime image.
+- `.github/workflows/ci-cd.yml` — caches Composer's cache directory keyed on `composer.lock`, runs `npm ci`, and builds/pushes images to GHCR.
+- `boost.json` — configures Laravel Boost (agent/skills); not a dependency manifest but part of the dev toolchain.
 
-## Conventions Observed
+## Architecture and conventions
 
 ### PHP (Composer)
 
-- Runtime vs. development split: production-only packages live under `require` (e.g. `filament/filament`, `barryvdh/laravel-dompdf`, `laravel/framework ^13.17`), while testing/tooling packages live under `require-dev` (phpunit, mockery, faker, laravel/pint).
-- PHP version constraint is pinned to `^8.3` in `composer.json`; CI runs on PHP 8.4.
-- `minimum-stability: stable` and `prefer-stable: true` prevent unstable releases from being resolved unless explicitly allowed.
-- `config.sort-packages: true` keeps `composer.json` alphabetically ordered.
-- `config.preferred-install: dist` prefers pre-built archives over source checks.
-- Plugin execution is whitelisted via `config.allow-plugins`: only `pestphp/pest-plugin` and `php-http/discovery` are permitted; all other Composer plugins must be explicitly approved before use.
-- Autoloading follows PSR-4: `App\` → `app/`, `Database\Factories\` → `database/factories/`, `Database\Seeders\` → `database/seeders/`, `Tests\` → `tests/`.
-- Composer scripts automate lifecycle tasks:
-  - `setup` runs `composer install`, copies `.env.example`, generates key, migrates DB, then installs npm and builds assets.
-  - `post-autoload-dump` runs Laravel's script discovery and `artisan filament:upgrade` so Filament assets stay in sync.
-  - `post-update-cmd` republishes vendor assets via `vendor:publish --tag=laravel-assets`.
-  - `pre-package-uninstall` runs Laravel's cleanup script.
+- Runtime dependencies live under `require`: `php ^8.3`, `laravel/framework ^13.17`, `filament/filament ^5.0`, `barryvdh/laravel-dompdf ^3.1`, `fibtegis/filament-infinite-scroll ^2.0`, `mrpunyapal/filament-infinite-select ^0.2`, `laravel/tinker ^3.0`.
+- Dev-only tooling lives under `require-dev`: `fakerphp/faker`, `laravel/boost`, `laravel/pail`, `laravel/pao`, `laravel/pint`, `mockery/mockery`, `nunomaduro/collision`, `phpunit/phpunit ^12.5.12`.
+- Autoloading is PSR-4: `App\` → `app/`, `Database\Factories\` → `database/factories/`, `Database\Seeders\` → `database/seeders/`; test namespace `Tests\` → `tests/` via `autoload-dev`.
+- Stability is constrained by `minimum-stability: stable` and `prefer-stable: true` in `composer.json`.
+- Plugin execution is whitelisted explicitly in `config.allow-plugins`: only `pestphp/pest-plugin` and `php-http/discovery` are allowed; all others are blocked by default.
+- Composer scripts automate setup (`setup`, `dev`, `test`) and post-install hooks:
+  - `post-autoload-dump` runs `artisan package:discover` and `artisan filament:upgrade`.
+  - `post-update-cmd` publishes Laravel assets.
+  - `pre-package-uninstall` delegates to Composer's script.
 
-### Frontend (npm/Vite)
+### Frontend (NPM/Vite)
 
-- The project is marked `"private": true` and `"type": "module"`.
-- Only build-time tooling is declared as `devDependencies`: Vite 8, Tailwind CSS 4, `@tailwindcss/vite`, `laravel-vite-plugin`, and `concurrently`. No runtime frontend libraries are listed here — Filament ships its own JS/CSS assets published by Composer.
-- `@laravel/multiplex` is declared as an `optionalDependency`, meaning it can be installed without failing if unavailable.
-- `.npmrc` enforces `ignore-scripts=true` (prevents arbitrary code execution during `npm ci`/`npm install`) and `audit=true` (enables security auditing).
-- CI uses `npm ci` (strict, lockfile-driven install) rather than `npm install`.
+- Only `devDependencies` are declared: `@tailwindcss/vite ^4.0.0`, `concurrently ^10.0.3`, `laravel-vite-plugin ^3.1`, `tailwindcss ^4.0.0`, `vite ^8.0.0`.
+- `@laravel/multiplex ^0.4.1` is listed under `optionalDependencies` so its absence does not fail installation.
+- Scripts expose `build` (`vite build`) and `dev` (`vite`).
+- `.npmrc` enforces `ignore-scripts=true` globally and enables `audit=true`.
 
-### CI/CD Integration
+### Build & CI integration
 
-- `.github/workflows/ci-cd.yml` caches Composer's dependency directory using `actions/cache` keyed on `composer.lock` hash, and caches npm via `actions/setup-node`'s built-in cache.
-- The test job runs `composer install --prefer-dist --no-interaction --no-progress`, then `npm ci && npm run build`, then `vendor/bin/pint --test` (code style check), then `php artisan test` against an in-memory SQLite database.
-- The build-and-push job publishes Docker images to GHCR (`ghcr.io/dikksap/laravel_rsvhelmet`) tagged with `latest` (on master), short SHA, and git tags.
-- Deployment SSHes into a remote server and runs `docker compose pull` + `up -d`, followed by `config:cache`, `route:cache`, and `view:cache`.
+- `Dockerfile.prod` separates concerns into three stages:
+  1. `composer:2` — installs production-only deps (`--no-dev --no-scripts --optimize-autoloader --prefer-dist --ignore-platform-reqs`).
+  2. `node:22-alpine` — runs `npm ci` then `npm run build`; needs vendor CSS/templates from the Composer stage to compile Filament theme assets.
+  3. `php:8.4-fpm-alpine` — runtime image that copies compiled `public/build` and `vendor` from prior stages.
+- The CI workflow (`ci-cd.yml`) caches Composer's cache directory using a key derived from `hashFiles('**/composer.lock')` and restores with a fallback prefix, ensuring reproducible installs across runners.
+- CI runs `composer install --prefer-dist --no-interaction --no-progress`, `npm ci`, then `npm run build` before executing Pint and PHPUnit.
+- Tests run against an in-memory SQLite database (`DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`) — no external DB dependency is required for the dependency layer.
 
-### Containerization
+## Conventions and constraints
 
-- `Dockerfile` is a minimal PHP 8.4 CLI image that copies the Composer binary from a `composer:2` multi-stage build and serves via `php artisan serve`.
-- Production builds use `Dockerfile.prod` (referenced by the workflow) and `docker-compose.prod.yml`.
-
-## Rules Enforced
-
-1. **Lockfiles are mandatory**: CI uses `npm ci` (fails if `package-lock.json` drifts) and keys Composer cache on `composer.lock` hash.
-2. **Only whitelisted Composer plugins may execute**: any new plugin requires adding it to `config.allow-plugins` in `composer.json`.
-3. **NPM scripts are disabled globally**: `.npmrc` sets `ignore-scripts=true`, preventing postinstall hooks from running automatically.
-4. **Stable-only resolution**: `minimum-stability: stable` combined with `prefer-stable: true` blocks beta/dev packages unless explicitly overridden.
-5. **Package lists are sorted**: `config.sort-packages: true` enforces alphabetical ordering in `composer.json`.
+- **Lockfiles are authoritative**: both `composer.lock` and `package-lock.json` are committed; CI uses `npm ci` (which requires a lockfile) and Composer resolves against `composer.lock`.
+- **No vendored source**: `vendor/` is not tracked; it is produced at install/build time by Composer and copied into the Docker image.
+- **Plugin allowlist is explicit**: Composer blocks any plugin not listed under `config.allow-plugins` unless explicitly permitted.
+- **Stability policy**: `minimum-stability: stable` combined with `prefer-stable: true` prevents accidental resolution of pre-release packages.
+- **Dev vs prod separation**: Composer splits `require` vs `require-dev`; the production Docker image passes `--no-dev` to Composer, so dev-only packages never reach the runtime image.
+- **NPM scripts are ignored during install**: `.npmrc`'s `ignore-scripts=true` prevents arbitrary native binaries from running during `npm install` / `npm ci`.
+- **CI caches by lockfile hash**: the Composer cache key includes `hashFiles('**/composer.lock')`, so a lockfile change invalidates the cache and forces a fresh resolve.

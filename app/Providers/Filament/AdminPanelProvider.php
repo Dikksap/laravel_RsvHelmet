@@ -9,6 +9,8 @@ use App\Filament\Widgets\DashboardStatsOverview;
 use App\Filament\Widgets\OutOfStockItemsTable;
 use App\Filament\Widgets\RecentMovementsTable;
 use App\Http\Controllers\DeliveryPdfController;
+use App\Http\Controllers\ProductionOutputReportExcelController;
+use App\Http\Controllers\ProductionOutputReportPdfController;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -73,6 +75,10 @@ class AdminPanelProvider extends PanelProvider
             ->authenticatedRoutes(function (): void {
                 Route::get('pengiriman/{delivery}/surat-jalan', DeliveryPdfController::class)
                     ->name('deliveries.pdf');
+                Route::get('laporan/hasil-produksi', ProductionOutputReportPdfController::class)
+                    ->name('production-output.report');
+                Route::get('laporan/hasil-produksi/excel', ProductionOutputReportExcelController::class)
+                    ->name('production-output.excel');
             })
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

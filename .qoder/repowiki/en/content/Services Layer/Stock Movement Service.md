@@ -3,13 +3,16 @@
 <cite>
 **Referenced Files in This Document**   
 - [StockMovementService.php](file://app/Services/StockMovementService.php)
+- [ProductionOutputService.php](file://app/Services/ProductionOutputService.php)
 - [InventoryMovement.php](file://app/Models/InventoryMovement.php)
 - [InventoryBalance.php](file://app/Models/InventoryBalance.php)
 - [ProductionBatch.php](file://app/Models/ProductionBatch.php)
 - [ItemComponent.php](file://app/Models/ItemComponent.php)
 - [StockOpnameService.php](file://app/Services/StockOpnameService.php)
+- [ProductionOutput.php](file://app/Filament/Pages/ProductionOutput.php)
 - [StockMovementTest.php](file://tests/Feature/StockMovementTest.php)
 - [StockOpnameTest.php](file://tests/Feature/StockOpnameTest.php)
+- [ProductionOutputTest.php](file://tests/Feature/ProductionOutputTest.php)
 - [InventoryMovementResource.php](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php)
 - [EditInventoryMovement.php](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php)
 - [CreateInventoryMovement.php](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php)
@@ -17,12 +20,12 @@
 
 ## Update Summary
 **Changes Made**   
-- Added comprehensive documentation for the new `recordMany()` method supporting multi-item transactions
-- Updated core components section to include bulk transaction capabilities with `aggregateItemQuantities()` and `ensureSufficientStock()` helper methods
-- Enhanced detailed component analysis with new multi-item transaction workflow
-- Added validation rules and error handling for bulk operations
-- Updated dependency analysis to reflect multi-item transaction support
-- Added comprehensive test coverage documentation for bulk transactions
+- Added comprehensive documentation for the new `ProductionOutputService` integration that provides sophisticated business logic for production output recording
+- Enhanced production output section with detailed material composition calculations, stock validation, and atomic transaction processing
+- Updated architecture overview to show the relationship between `StockMovementService` and `ProductionOutputService`
+- Added new sections covering material preview reports, division-based production settings, and advanced validation rules
+- Enhanced error handling documentation for production-specific scenarios including material shortages and configuration validation
+- Updated dependency analysis to reflect the new service integration and enhanced production capabilities
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -44,31 +47,42 @@ This document explains the `StockMovementService` class, which is responsible fo
 - Transaction management and atomic operations for bulk operations
 - Error handling and rollback behavior for multi-item transactions
 - Performance considerations for bulk operations and concurrent access
+- Integration with `ProductionOutputService` for sophisticated production output recording with material composition calculations and detailed preview reports
 
-The service is designed to keep physical stock balances consistent while maintaining an auditable history of every change through `InventoryMovement` records, with enhanced support for processing multiple items in a single transaction.
+The service is designed to keep physical stock balances consistent while maintaining an auditable history of every change through `InventoryMovement` records, with enhanced support for processing multiple items in a single transaction and sophisticated production output handling through dedicated business logic services.
 
 ## Project Structure
-The stock movement domain centers around a service layer that coordinates models and database transactions:
+The stock movement domain centers around a service layer that coordinates models and database transactions with enhanced production output capabilities:
 - `StockMovementService` orchestrates movement recording (single and bulk), transfer logic, production output, batch association management, and deletion with balance reversal.
+- `ProductionOutputService` provides sophisticated business logic for production output recording, including material composition calculations, stock validation, atomic transaction processing, and detailed material preview reports.
 - `InventoryMovement` represents each recorded change and provides type helpers for incoming/outgoing classification.
 - `InventoryBalance` stores the current on-hand quantity per item and warehouse.
 - `ProductionBatch` and `ItemComponent` support automatic material consumption during production output and batch association management.
 - `StockOpnameService` integrates with stock adjustments and uses movement types for reconciliation.
-- `CreateInventoryMovement` Filament page provides UI integration for multi-item transactions.
+- `ProductionOutput` Filament page provides UI integration for production output recording with real-time material preview.
 
 ```mermaid
 graph TB
 subgraph "Service Layer"
 SMS["StockMovementService"]
+POS["ProductionOutputService"]
 SOS["StockOpnameService"]
 CIM["CreateInventoryMovement"]
+end
+subgraph "UI Layer"
+PO["ProductionOutput Page"]
+IMR["InventoryMovementResource"]
 end
 subgraph "Domain Models"
 IM["InventoryMovement"]
 IB["InventoryBalance"]
 PB["ProductionBatch"]
 IC["ItemComponent"]
+PS["ProductionSetting"]
+DIV["Division"]
 end
+POS --> SMS
+PO --> POS
 SMS --> IM
 SMS --> IB
 SMS --> PB
@@ -76,33 +90,36 @@ SMS --> IC
 SOS --> IM
 SOS --> IB
 CIM --> SMS
+PO --> PS
+PO --> DIV
 ```
 
 **Diagram sources**
-- [StockMovementService.php:18-581](file://app/Services/StockMovementService.php#L18-L581)
+- [StockMovementService.php:18-585](file://app/Services/StockMovementService.php#L18-L585)
+- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
+- [ProductionOutput.php:28-323](file://app/Filament/Pages/ProductionOutput.php#L28-L323)
 - [InventoryMovement.php:28-190](file://app/Models/InventoryMovement.php#L28-L190)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
-- [ProductionBatch.php:22-116](file://app/Models/ProductionBatch.php#L22-L116)
-- [ItemComponent.php:19-85](file://app/Models/ItemComponent.php#L19-L85)
-- [StockOpnameService.php:14-42](file://app/Services/StockOpnameService.php#L14-L42)
-- [CreateInventoryMovement.php:14-157](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L14-L157)
+- [ProductionBatch.php:22-170](file://app/Models/ProductionBatch.php#L22-L170)
+- [ItemComponent.php:19-86](file://app/Models/ItemComponent.php#L19-L86)
 
 **Section sources**
-- [StockMovementService.php:18-581](file://app/Services/StockMovementService.php#L18-L581)
+- [StockMovementService.php:18-585](file://app/Services/StockMovementService.php#L18-L585)
+- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
+- [ProductionOutput.php:28-323](file://app/Filament/Pages/ProductionOutput.php#L28-L323)
 - [InventoryMovement.php:28-190](file://app/Models/InventoryMovement.php#L28-L190)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
-- [ProductionBatch.php:22-116](file://app/Models/ProductionBatch.php#L22-L116)
-- [ItemComponent.php:19-85](file://app/Models/ItemComponent.php#L19-L85)
-- [StockOpnameService.php:14-42](file://app/Services/StockOpnameService.php#L14-L42)
-- [CreateInventoryMovement.php:14-157](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L14-L157)
+- [ProductionBatch.php:22-170](file://app/Models/ProductionBatch.php#L22-L170)
+- [ItemComponent.php:19-86](file://app/Models/ItemComponent.php#L19-L86)
 
 ## Core Components
 - `StockMovementService`: Provides public methods for recording single movements, bulk multi-item transactions, producing finished goods with automatic material consumption, transferring stock between warehouses, bulk transfers, managing production batch associations, and deleting movements with balance reversal.
+- `ProductionOutputService`: Provides sophisticated business logic for production output recording, including material composition calculations, stock validation, atomic transaction processing, and detailed material preview reports showing required quantities, current stock levels, and shortage calculations.
 - `InventoryMovement`: Defines movement types (purchase in, production in, production out, other out, transfer in/out, adjustment in/out), helper methods for direction checks, signed quantity, and relationships to items, warehouses, batches, opnames, requests, parent movements, and creators.
 - `InventoryBalance`: Stores per-item, per-warehouse on-hand quantities and minimum thresholds; used by the service to enforce non-negative balances.
 - `ProductionBatch` and `ItemComponent`: Provide batch context and component recipes used by production output to calculate required materials and manage batch associations.
 - `StockOpnameService`: Creates stock opname documents and posts adjustments that generate adjustment movements; it complements the movement service rather than replacing it.
-- `CreateInventoryMovement`: Filament form handler that routes different transaction types to appropriate service methods, including multi-item transaction support.
+- `ProductionOutput`: Filament page that provides UI integration for production output recording with real-time material preview and validation.
 
 Key responsibilities:
 - Validate positive quantities and sufficient stock before applying deltas.
@@ -112,50 +129,60 @@ Key responsibilities:
 - Maintain auditability via movement records and optional grouping identifiers.
 - Support reversals when deleting movements or canceling transfers.
 - Manage production batch associations without altering stock quantities or balances.
+- Provide sophisticated production output handling with material composition calculations and preview reports.
 
 **Section sources**
-- [StockMovementService.php:18-581](file://app/Services/StockMovementService.php#L18-L581)
+- [StockMovementService.php:18-585](file://app/Services/StockMovementService.php#L18-L585)
+- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
 - [InventoryMovement.php:33-190](file://app/Models/InventoryMovement.php#L33-L190)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
-- [ProductionBatch.php:59-116](file://app/Models/ProductionBatch.php#L59-L116)
-- [ItemComponent.php:36-85](file://app/Models/ItemComponent.php#L36-L85)
+- [ProductionBatch.php:59-170](file://app/Models/ProductionBatch.php#L59-L170)
+- [ItemComponent.php:36-86](file://app/Models/ItemComponent.php#L36-L86)
 - [StockOpnameService.php:14-42](file://app/Services/StockOpnameService.php#L14-L42)
-- [CreateInventoryMovement.php:22-70](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L22-L70)
+- [ProductionOutput.php:28-323](file://app/Filament/Pages/ProductionOutput.php#L28-L323)
 
 ## Architecture Overview
-The service enforces a strict separation between business rules and persistence with enhanced multi-item transaction support:
+The service enforces a strict separation between business rules and persistence with enhanced multi-item transaction support and sophisticated production output handling:
 - Input validation occurs early (positive quantity, warehouse constraints, item aggregation).
 - Business rules check availability across all items before mutating state.
 - Database transactions guarantee atomicity across related writes for both single and multi-item operations.
 - Balance updates use row-level locking to prevent race conditions.
 - Batch association updates are performed atomically without affecting stock quantities.
 - Multi-item transactions aggregate quantities, validate all items, and roll back entirely if any item fails validation.
+- Production output processing includes sophisticated material composition calculations, stock validation, and detailed preview reports.
 
 ```mermaid
 sequenceDiagram
 participant Caller as "Caller"
-participant CIM as "CreateInventoryMovement"
+participant PO as "ProductionOutput"
+participant POS as "ProductionOutputService"
 participant SMS as "StockMovementService"
 participant DB as "Database"
 participant IM as "InventoryMovement"
 participant IB as "InventoryBalance"
-Caller->>CIM : submit form with items[]
-CIM->>SMS : recordMany(attributes)
-SMS->>SMS : aggregateItemQuantities()
+Caller->>PO : submit production output form
+PO->>POS : record(divisionId, itemId, quantity)
+POS->>POS : validate components & settings
+POS->>POS : materialPreview() for display
+POS->>SMS : recordProductionOutput(attributes)
+SMS->>SMS : calculate required materials
 SMS->>SMS : ensureSufficientStock()
 SMS->>DB : begin transaction
-loop For each aggregated item
-SMS->>IM : create movement
+SMS->>IM : create output movement
+loop For each component
+SMS->>IM : create child consumption movement
 SMS->>IB : lockForUpdate() + applyDelta(delta)
 end
 DB-->>SMS : commit
-SMS-->>CIM : array of movements
-CIM-->>Caller : success notification
+SMS-->>POS : output movement
+POS-->>PO : success notification
+PO-->>Caller : success response
 ```
 
 **Diagram sources**
-- [StockMovementService.php:73-127](file://app/Services/StockMovementService.php#L73-L127)
-- [CreateInventoryMovement.php:59-64](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L59-L64)
+- [ProductionOutput.php:144-175](file://app/Filament/Pages/ProductionOutput.php#L144-L175)
+- [ProductionOutputService.php:129-198](file://app/Services/ProductionOutputService.php#L129-L198)
+- [StockMovementService.php:200-273](file://app/Services/StockMovementService.php#L200-L273)
 - [InventoryMovement.php:161-179](file://app/Models/InventoryMovement.php#L161-L179)
 - [InventoryBalance.php:28-35](file://app/Models/InventoryBalance.php#L28-L35)
 
@@ -186,7 +213,7 @@ Common scenarios:
 
 **Section sources**
 - [StockMovementService.php:25-64](file://app/Services/StockMovementService.php#L25-L64)
-- [StockMovementService.php:572-579](file://app/Services/StockMovementService.php#L572-L579)
+- [StockMovementService.php:576-583](file://app/Services/StockMovementService.php#L576-L583)
 - [InventoryMovement.php:161-179](file://app/Models/InventoryMovement.php#L161-L179)
 
 ### Multi-Item Transaction Recording (`recordMany`)
@@ -299,6 +326,8 @@ Common scenarios:
 - [StockMovementService.php:163-190](file://app/Services/StockMovementService.php#L163-L190)
 
 ### Production Output with Automatic Material Consumption (`recordProductionOutput`)
+**Updated** - Enhanced with sophisticated material composition calculations and validation
+
 Purpose:
 - Record finished goods output and automatically consume required materials from the batch's material warehouse.
 
@@ -338,14 +367,120 @@ Commit --> End(["Return output movement"])
 ```
 
 **Diagram sources**
-- [StockMovementService.php:198-269](file://app/Services/StockMovementService.php#L198-L269)
+- [StockMovementService.php:200-273](file://app/Services/StockMovementService.php#L200-L273)
 - [ProductionBatch.php:59-82](file://app/Models/ProductionBatch.php#L59-L82)
 - [ItemComponent.php:36-44](file://app/Models/ItemComponent.php#L36-L44)
 
 **Section sources**
-- [StockMovementService.php:198-269](file://app/Services/StockMovementService.php#L198-L269)
+- [StockMovementService.php:200-273](file://app/Services/StockMovementService.php#L200-L273)
 - [StockMovementTest.php:450-493](file://tests/Feature/StockMovementTest.php#L450-L493)
 - [StockMovementTest.php:518-540](file://tests/Feature/StockMovementTest.php#L518-L540)
+
+### Production Output Service Integration (`ProductionOutputService`)
+**New** - Sophisticated business logic service for production output recording
+
+Purpose:
+- Provide sophisticated business logic for production output recording, including material composition calculations, stock validation, atomic transaction processing, and detailed material preview reports.
+
+Behavior:
+- Validates items with active compositions and stockable properties.
+- Manages division-based production settings with fallback to default settings.
+- Provides material preview reports showing required quantities, current stock levels, and shortage calculations.
+- Records production outputs with automatic material consumption and batch management.
+- Integrates with `StockMovementService` for actual movement recording.
+
+Key features:
+- Division-based production settings with warehouse and batch management.
+- Real-time material preview with shortage calculations.
+- Comprehensive validation for production configurations.
+- Atomic transaction processing for production outputs.
+- Integration with existing stock movement infrastructure.
+
+Validation rules:
+- Items must have active compositions and be stockable.
+- Production settings must be configured for the selected division.
+- Materials must have sufficient stock for the requested quantity.
+- Production batches must be valid and not cancelled.
+
+Common scenarios:
+- Recording production output for finished goods with automatic material consumption.
+- Semi-material production where components are consumed from raw materials.
+- Division-specific production workflows with custom warehouse assignments.
+
+```mermaid
+flowchart TD
+Start(["Start ProductionOutputService.record"]) --> ValidateItem["Validate item has active composition"]
+ValidateItem --> GetSettings["Get effective production settings"]
+GetSettings --> ValidateSettings["Validate settings completeness"]
+ValidateSettings --> ValidateBatch["Validate production batch"]
+ValidateBatch --> CallMovement["Call StockMovementService.recordProductionOutput"]
+CallMovement --> ReturnMovement["Return movement"]
+```
+
+**Diagram sources**
+- [ProductionOutputService.php:129-198](file://app/Services/ProductionOutputService.php#L129-L198)
+- [StockMovementService.php:200-273](file://app/Services/StockMovementService.php#L200-L273)
+
+**Section sources**
+- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
+- [ProductionOutputTest.php:31-64](file://tests/Feature/ProductionOutputTest.php#L31-L64)
+- [ProductionOutputTest.php:236-253](file://tests/Feature/ProductionOutputTest.php#L236-L253)
+
+### Material Preview Reports (`materialPreview`)
+**New** - Detailed material composition and stock availability reporting
+
+Purpose:
+- Generate detailed material preview reports showing required quantities, current stock levels, and shortage calculations for production outputs.
+
+Behavior:
+- Loads item components with their associated items.
+- Filters active components with positive quantity requirements.
+- Retrieves current stock levels from the specified material warehouse.
+- Calculates required quantities based on component ratios and output quantity.
+- Computes shortage amounts for materials with insufficient stock.
+- Returns structured data for UI display with formatting and status indicators.
+
+Data structure:
+- Returns array of material objects with code, name, required quantity, on-hand quantity, and shortage amount.
+- Includes formatted values suitable for direct UI rendering.
+- Provides shortage calculations for materials with insufficient stock.
+
+Common scenarios:
+- Real-time material availability checking in production forms.
+- Displaying material requirements and stock status to users.
+- Preventing production submissions when materials are insufficient.
+
+**Section sources**
+- [ProductionOutputService.php:82-121](file://app/Services/ProductionOutputService.php#L82-L121)
+- [ProductionOutput.php:235-293](file://app/Filament/Pages/ProductionOutput.php#L235-L293)
+
+### Division-Based Production Settings (`effectiveSetting`)
+**New** - Management of division-specific production configurations
+
+Purpose:
+- Retrieve effective production settings for a division, with fallback to default settings for missing values.
+
+Behavior:
+- Loads default production settings without division association.
+- Loads division-specific overrides when provided.
+- Merges settings with division overrides taking precedence.
+- Returns complete setting object with warehouse and batch information.
+- Handles null values gracefully with appropriate defaults.
+
+Settings structure:
+- Material warehouse ID and name for raw material storage.
+- Output warehouse ID and name for finished goods storage.
+- Production batch ID and code for batch tracking.
+- Complete object with both IDs and human-readable names.
+
+Common scenarios:
+- Division-specific production workflows with custom warehouse assignments.
+- Default production settings for divisions without specific configurations.
+- Dynamic production configuration management across organizational units.
+
+**Section sources**
+- [ProductionOutputService.php:46-74](file://app/Services/ProductionOutputService.php#L46-L74)
+- [ProductionOutputTest.php:96-138](file://tests/Feature/ProductionOutputTest.php#L96-L138)
 
 ### Inter-Warehouse Transfer (`transfer`)
 Purpose:
@@ -387,10 +522,10 @@ SMS-->>Caller : [outbound, inbound]
 ```
 
 **Diagram sources**
-- [StockMovementService.php:277-331](file://app/Services/StockMovementService.php#L277-L331)
+- [StockMovementService.php:281-335](file://app/Services/StockMovementService.php#L281-L335)
 
 **Section sources**
-- [StockMovementService.php:277-331](file://app/Services/StockMovementService.php#L277-L331)
+- [StockMovementService.php:281-335](file://app/Services/StockMovementService.php#L281-L335)
 - [StockMovementTest.php:88-113](file://tests/Feature/StockMovementTest.php#L88-L113)
 
 ### Bulk Transfers (`transferMany`)
@@ -427,10 +562,10 @@ Commit --> End(["Return array of movement pairs"])
 ```
 
 **Diagram sources**
-- [StockMovementService.php:339-421](file://app/Services/StockMovementService.php#L339-L421)
+- [StockMovementService.php:343-425](file://app/Services/StockMovementService.php#L343-L425)
 
 **Section sources**
-- [StockMovementService.php:339-421](file://app/Services/StockMovementService.php#L339-L421)
+- [StockMovementService.php:343-425](file://app/Services/StockMovementService.php#L343-L425)
 
 ### Production Batch Association Management (`updateBatch`)
 Purpose:
@@ -472,12 +607,12 @@ BulkUpdate --> ReturnCount["Return affected count"]
 ```
 
 **Diagram sources**
-- [StockMovementService.php:460-487](file://app/Services/StockMovementService.php#L460-L487)
-- [StockMovementService.php:494-502](file://app/Services/StockMovementService.php#L494-L502)
+- [StockMovementService.php:464-491](file://app/Services/StockMovementService.php#L464-L491)
+- [StockMovementService.php:498-506](file://app/Services/StockMovementService.php#L498-L506)
 
 **Section sources**
-- [StockMovementService.php:460-487](file://app/Services/StockMovementService.php#L460-L487)
-- [StockMovementService.php:494-502](file://app/Services/StockMovementService.php#L494-L502)
+- [StockMovementService.php:464-491](file://app/Services/StockMovementService.php#L464-L491)
+- [StockMovementService.php:498-506](file://app/Services/StockMovementService.php#L498-L506)
 - [InventoryMovementResource.php:472-492](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L472-L492)
 - [EditInventoryMovement.php:66-75](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L66-L75)
 
@@ -511,10 +646,10 @@ ReverseMain --> End(["Done"])
 ```
 
 **Diagram sources**
-- [StockMovementService.php:427-452](file://app/Services/StockMovementService.php#L427-L452)
+- [StockMovementService.php:431-456](file://app/Services/StockMovementService.php#L431-L456)
 
 **Section sources**
-- [StockMovementService.php:427-452](file://app/Services/StockMovementService.php#L427-L452)
+- [StockMovementService.php:431-456](file://app/Services/StockMovementService.php#L431-L456)
 - [StockMovementTest.php:115-157](file://tests/Feature/StockMovementTest.php#L115-L157)
 
 ### Stock Adjustment via Stock Opname
@@ -540,10 +675,11 @@ Common scenario:
 - [StockOpnameTest.php:182-215](file://tests/Feature/StockOpnameTest.php#L182-L215)
 
 ## Dependency Analysis
-The service depends on several models and utilities:
+The service depends on several models and utilities with enhanced production output integration:
 - `InventoryMovement` for movement creation and type classification.
 - `InventoryBalance` for reading and updating on-hand quantities.
 - `ProductionBatch` and `ItemComponent` for production output material calculation and batch association management.
+- `ProductionOutputService` for sophisticated production output business logic and material preview generation.
 - Laravel's `DB::transaction` for atomicity.
 - `ValidationException` for structured validation errors.
 - `CreateInventoryMovement` for UI integration and routing to appropriate service methods.
@@ -558,12 +694,19 @@ class StockMovementService {
 +transferMany(attributes)
 +updateBatch(movementIds, productionBatchId)
 +delete(movement)
--onHand(itemId, warehouseId)
--applyDelta(itemId, warehouseId, delta)
--ensurePositiveQuantity(quantity)
--aggregateItemQuantities(rows)
--ensureSufficientStock(quantities, warehouseId)
--hasMovementsOutsideBatch(movementIds, productionBatchId)
++onHand(itemId, warehouseId)
++applyDelta(itemId, warehouseId, delta)
++ensurePositiveQuantity(quantity)
++aggregateItemQuantities(rows)
++ensureSufficientStock(quantities, warehouseId)
++hasMovementsOutsideBatch(movementIds, productionBatchId)
+}
+class ProductionOutputService {
++itemsWithCompositionQuery()
++effectiveSetting(divisionId)
++materialPreview(item, quantity, materialWarehouseId)
++record(divisionId, itemId, quantity, occurredAt, note)
++hasActiveComponents(item)
 }
 class InventoryMovement {
 +TYPE_IN_PURCHASE
@@ -595,6 +738,7 @@ class CreateInventoryMovement {
 +handleRecordCreation(data)
 +getCreatedNotificationTitle()
 }
+ProductionOutputService --> StockMovementService : "uses for movements"
 StockMovementService --> InventoryMovement : "creates/updates"
 StockMovementService --> InventoryBalance : "updates"
 StockMovementService --> ProductionBatch : "reads/validates"
@@ -603,19 +747,21 @@ CreateInventoryMovement --> StockMovementService : "calls"
 ```
 
 **Diagram sources**
-- [StockMovementService.php:18-581](file://app/Services/StockMovementService.php#L18-L581)
+- [StockMovementService.php:18-585](file://app/Services/StockMovementService.php#L18-L585)
+- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
 - [InventoryMovement.php:33-190](file://app/Models/InventoryMovement.php#L33-L190)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
-- [ProductionBatch.php:22-116](file://app/Models/ProductionBatch.php#L22-L116)
-- [ItemComponent.php:19-85](file://app/Models/ItemComponent.php#L19-L85)
+- [ProductionBatch.php:22-170](file://app/Models/ProductionBatch.php#L22-L170)
+- [ItemComponent.php:19-86](file://app/Models/ItemComponent.php#L19-L86)
 - [CreateInventoryMovement.php:14-157](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L14-L157)
 
 **Section sources**
-- [StockMovementService.php:18-581](file://app/Services/StockMovementService.php#L18-L581)
+- [StockMovementService.php:18-585](file://app/Services/StockMovementService.php#L18-L585)
+- [ProductionOutputService.php:15-207](file://app/Services/ProductionOutputService.php#L15-L207)
 - [InventoryMovement.php:33-190](file://app/Models/InventoryMovement.php#L33-L190)
 - [InventoryBalance.php:20-70](file://app/Models/InventoryBalance.php#L20-L70)
-- [ProductionBatch.php:22-116](file://app/Models/ProductionBatch.php#L22-L116)
-- [ItemComponent.php:19-85](file://app/Models/ItemComponent.php#L19-L85)
+- [ProductionBatch.php:22-170](file://app/Models/ProductionBatch.php#L22-L170)
+- [ItemComponent.php:19-86](file://app/Models/ItemComponent.php#L19-L86)
 - [CreateInventoryMovement.php:14-157](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L14-L157)
 
 ## Performance Considerations
@@ -627,6 +773,8 @@ CreateInventoryMovement --> StockMovementService : "calls"
 - Batch association updates: `updateBatch` uses direct database updates for efficient bulk operations without affecting stock balances.
 - Decimal precision: Quantities are cast to decimal with three decimal places to maintain precision across calculations and storage.
 - Early validation: Multi-item transactions validate all items before committing any changes, preventing partial updates.
+- Production output optimization: `ProductionOutputService` uses efficient queries for material previews and leverages existing stock movement infrastructure.
+- Division settings caching: Effective production settings are retrieved efficiently with proper fallback handling.
 
 Recommendations:
 - Prefer `recordMany()` for recording multiple items to reduce transaction overhead.
@@ -635,6 +783,8 @@ Recommendations:
 - Leverage quantity aggregation to handle duplicate item entries efficiently.
 - Avoid mixing high-frequency reads and writes on the same item-warehouse pair without proper locking.
 - Use background jobs for very large reconciliations or mass adjustments to keep request latency low.
+- Utilize `ProductionOutputService` for complex production workflows to leverage built-in validation and preview capabilities.
+- Cache production settings when dealing with frequent production output operations.
 
 [No sources needed since this section provides general guidance]
 
@@ -649,6 +799,9 @@ Common errors and their causes:
 - Deletion blocked: Occurs when attempting to reverse an incoming movement that has already been consumed beyond available stock.
 - Batch assignment failed: Occurs when trying to assign a cancelled batch to movements already associated with different batches.
 - Invalid batch ID: Occurs when the specified production batch does not exist.
+- Production output validation failure: Occurs when item lacks active composition or production settings are incomplete.
+- Material shortage in production: Occurs when required materials have insufficient stock for production output.
+- Division settings missing: Occurs when production settings are not configured for the selected division.
 
 Resolution steps:
 - Verify input quantities and ensure they are positive.
@@ -660,6 +813,10 @@ Resolution steps:
 - Review downstream consumption or subsequent movements that may have reduced stock before attempting reversal.
 - Verify the target production batch exists and is not cancelled when assigning batch associations.
 - Check for existing batch associations before attempting to assign different batches.
+- Ensure items have active compositions and are stockable for production outputs.
+- Configure production settings for divisions including material warehouse, output warehouse, and production batch.
+- Verify material availability before submitting production outputs.
+- Use material preview functionality to check stock requirements before submission.
 
 Operational tips:
 - Use movement references and notes to trace the source of changes.
@@ -668,19 +825,24 @@ Operational tips:
 - Use batch association updates for correcting organizational structure without affecting stock data.
 - Utilize multi-item transactions for improved performance when processing multiple SKUs.
 - Monitor validation error messages for detailed shortage information in bulk operations.
+- Use `ProductionOutputService.materialPreview()` for real-time material availability checking.
+- Configure division-specific production settings for organized production workflows.
+- Monitor production output validation errors for configuration issues.
 
 **Section sources**
 - [StockMovementService.php:25-64](file://app/Services/StockMovementService.php#L25-L64)
 - [StockMovementService.php:73-127](file://app/Services/StockMovementService.php#L73-L127)
 - [StockMovementService.php:134-156](file://app/Services/StockMovementService.php#L134-L156)
 - [StockMovementService.php:163-190](file://app/Services/StockMovementService.php#L163-L190)
-- [StockMovementService.php:277-331](file://app/Services/StockMovementService.php#L277-L331)
-- [StockMovementService.php:339-421](file://app/Services/StockMovementService.php#L339-L421)
-- [StockMovementService.php:427-452](file://app/Services/StockMovementService.php#L427-L452)
-- [StockMovementService.php:460-487](file://app/Services/StockMovementService.php#L460-L487)
+- [StockMovementService.php:281-335](file://app/Services/StockMovementService.php#L281-L335)
+- [StockMovementService.php:343-425](file://app/Services/StockMovementService.php#L343-L425)
+- [StockMovementService.php:431-456](file://app/Services/StockMovementService.php#L431-L456)
+- [StockMovementService.php:464-491](file://app/Services/StockMovementService.php#L464-L491)
+- [ProductionOutputService.php:129-198](file://app/Services/ProductionOutputService.php#L129-L198)
 - [StockMovementTest.php:66-80](file://tests/Feature/StockMovementTest.php#L66-L80)
 - [StockMovementTest.php:224-271](file://tests/Feature/StockMovementTest.php#L224-L271)
 - [StockMovementTest.php:345-394](file://tests/Feature/StockMovementTest.php#L345-L394)
+- [ProductionOutputTest.php:181-253](file://tests/Feature/ProductionOutputTest.php#L181-L253)
 
 ## Conclusion
 `StockMovementService` provides robust, transactional inventory movement handling with clear validation rules and strong consistency guarantees. It supports:
@@ -691,7 +853,8 @@ Operational tips:
 - Bulk transfers for efficiency
 - Production batch association management without affecting stock quantities
 - Safe deletion and reversal with protection against negative balances
+- Integration with `ProductionOutputService` for sophisticated production output handling
 
-The enhanced multi-item transaction support significantly improves performance and user experience by allowing bulk operations within single atomic transactions, with comprehensive validation and error handling. Together with `InventoryMovement`, `InventoryBalance`, `ProductionBatch`, `ItemComponent`, `StockOpnameService`, and `CreateInventoryMovement`, the system ensures accurate, auditable, and reliable stock management across diverse operational scenarios.
+The enhanced integration with `ProductionOutputService` significantly improves production workflow capabilities by providing sophisticated business logic for production output recording, including material composition calculations, stock validation, atomic transaction processing, and detailed material preview reports showing required quantities, current stock levels, and shortage calculations. Together with `InventoryMovement`, `InventoryBalance`, `ProductionBatch`, `ItemComponent`, `StockOpnameService`, `ProductionOutput`, and `CreateInventoryMovement`, the system ensures accurate, auditable, and reliable stock management across diverse operational scenarios with enhanced production output capabilities.
 
 [No sources needed since this section summarizes without analyzing specific files]

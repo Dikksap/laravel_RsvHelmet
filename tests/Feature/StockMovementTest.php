@@ -989,6 +989,57 @@ class StockMovementTest extends TestCase
             ->assertCanNotSeeTableRecords([$nonMatching]);
     }
 
+    public function test_stock_card_summary_follows_the_selected_item_and_warehouse(): void
+    {
+        $item = Item::factory()->create([
+            'item_code' => 'HELM-001',
+            'item_name' => 'Helmet Full Face',
+        ]);
+        $warehouse = Warehouse::factory()->create(['name' => 'Gudang Utama']);
+
+        InventoryMovement::factory()->create([
+            'item_id' => $item->getKey(),
+            'warehouse_id' => $warehouse->getKey(),
+            'type' => InventoryMovement::TYPE_IN_PURCHASE,
+            'quantity' => 10,
+            'occurred_at' => now()->subDays(2),
+        ]);
+
+        InventoryMovement::factory()->create([
+            'item_id' => $item->getKey(),
+            'warehouse_id' => $warehouse->getKey(),
+            'type' => InventoryMovement::TYPE_OUT_PRODUCTION,
+            'quantity' => 3,
+            'occurred_at' => now()->subDay(),
+        ]);
+
+        InventoryBalance::factory()->create([
+            'item_id' => $item->getKey(),
+            'warehouse_id' => $warehouse->getKey(),
+            'quantity_on_hand' => 7,
+        ]);
+
+        Livewire::test(StockCard::class)
+            ->filterTable('item_id', $item->getKey())
+            ->filterTable('warehouse_id', $warehouse->getKey())
+            ->assertSee('HELM-001 — Helmet Full Face')
+            ->assertSee('Gudang Utama')
+            ->assertSee('Stok saat ini')
+            ->assertSee('+10')
+            ->assertSee('−3')
+            ->assertDontSee('Saldo berjalan dihitung per barang');
+    }
+
+    public function test_stock_card_shows_guidance_when_no_item_and_warehouse_are_selected(): void
+    {
+        InventoryMovement::factory()->create();
+
+        Livewire::test(StockCard::class)
+            ->assertSee('Semua barang')
+            ->assertSee('Semua gudang')
+            ->assertSee('Saldo berjalan dihitung per barang dan per gudang');
+    }
+
     public function test_stock_transaction_table_shows_division_column(): void
     {
         $division = Division::factory()->create(['name' => 'Divisi Produksi']);

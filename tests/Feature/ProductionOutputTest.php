@@ -13,7 +13,9 @@ use App\Models\ProductionSetting;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\ProductionOutputService;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Number;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -91,6 +93,79 @@ class ProductionOutputTest extends TestCase
         $this->assertSame($batch->getKey(), $output->production_batch_id);
         $this->assertSame($outputWarehouse->getKey(), $output->warehouse_id);
         $this->assertEqualsWithDelta(998.0, $this->onHand($material, $materialWarehouse), 0.001);
+    }
+
+    public function test_records_output_without_consuming_materials_when_toggle_is_off(): void
+    {
+        [$division, $product, $material, $materialWarehouse, $outputWarehouse, $batch] = $this->fixture();
+
+        Livewire::test(ProductionOutput::class)
+            ->set('data.division_id', $division->getKey())
+            ->set('data.item_id', $product->getKey())
+            ->set('data.quantity', 4)
+            ->set('data.consume_materials', false)
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertNotified();
+
+        $output = InventoryMovement::query()
+            ->where('type', InventoryMovement::TYPE_IN_PRODUCTION)
+            ->sole();
+
+        $this->assertSame($outputWarehouse->getKey(), $output->warehouse_id);
+        $this->assertSame($batch->getKey(), $output->production_batch_id);
+        $this->assertEqualsWithDelta(4.0, (float) $output->quantity, 0.001);
+
+        $this->assertSame(0, InventoryMovement::query()
+            ->where('type', InventoryMovement::TYPE_OUT_PRODUCTION)
+            ->count());
+        $this->assertEqualsWithDelta(1000.0, $this->onHand($material, $materialWarehouse), 0.001);
+        $this->assertEqualsWithDelta(4.0, $this->onHand($product, $outputWarehouse), 0.001);
+    }
+
+    public function test_success_notification_names_the_resolved_output_warehouse(): void
+    {
+        [$division, $product, , , $outputWarehouse] = $this->fixture();
+
+        Livewire::test(ProductionOutput::class)
+            ->set('data.division_id', $division->getKey())
+            ->set('data.item_id', $product->getKey())
+            ->set('data.quantity', 4)
+            ->set('data.consume_materials', false)
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertNotified(
+                Notification::make()
+                    ->success()
+                    ->title('Hasil produksi tercatat')
+                    ->body($product->item_code.' sebanyak '
+                        .Number::format(4.0, maxPrecision: 3, locale: app()->getLocale())
+                        .' masuk ke '.$outputWarehouse->name.'.'),
+            );
+    }
+
+    public function test_material_warehouse_is_not_required_when_material_is_not_consumed(): void
+    {
+        [$division, $product, , , $outputWarehouse, $batch] = $this->fixture();
+
+        ProductionSetting::query()
+            ->where('division_id', $division->getKey())
+            ->update(['material_warehouse_id' => null]);
+
+        Livewire::test(ProductionOutput::class)
+            ->set('data.division_id', $division->getKey())
+            ->set('data.item_id', $product->getKey())
+            ->set('data.quantity', 2)
+            ->set('data.consume_materials', false)
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $output = InventoryMovement::query()
+            ->where('type', InventoryMovement::TYPE_IN_PRODUCTION)
+            ->sole();
+
+        $this->assertSame($outputWarehouse->getKey(), $output->warehouse_id);
+        $this->assertSame($batch->getKey(), $output->production_batch_id);
     }
 
     public function test_default_setting_is_used_when_division_has_no_override(): void

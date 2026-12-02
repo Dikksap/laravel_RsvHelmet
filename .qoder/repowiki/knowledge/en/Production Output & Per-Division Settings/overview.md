@@ -1,0 +1,1 @@
+Filament pages, models, services, and migrations that record multi-item production output into the inventory ledger using per-division material/output warehouse and batch settings.

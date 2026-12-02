@@ -3,11 +3,11 @@ schema_version: 1
 locale: en-US
 branch: master
 nodes_managed: true
-exported_at: "2026-12-02T04:20:46Z"
+exported_at: "2026-12-02T16:54:42Z"
 modules:
     "":
-        dir_name: RSV Core System — Inventory, Production & Procurement Admin Platform
-        title: RSV Core System — Inventory, Production & Procurement Admin Platform
+        dir_name: Production Output & Per-Division Settings
+        title: Production Output & Per-Division Settings
         scope: []
         source_files: []
         children: []

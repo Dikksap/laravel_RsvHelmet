@@ -13,6 +13,7 @@ use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -48,7 +49,7 @@ class ProductionOutput extends Page
 
     public function getSubheading(): ?string
     {
-        return 'Pilih divisi, lalu barang yang memiliki komposisi dan jumlah hasilnya. Gudang material, gudang hasil, dan batch diambil dari Pengaturan Produksi.';
+        return 'Pilih divisi, lalu barang yang memiliki komposisi dan jumlah hasilnya. Gudang material, gudang hasil, dan batch diambil dari Pengaturan Produksi. Material bisa dipotong otomatis atau dilewati.';
     }
 
     public function mount(): void
@@ -57,6 +58,7 @@ class ProductionOutput extends Page
             'division_id' => null,
             'item_id' => null,
             'quantity' => null,
+            'consume_materials' => true,
             'occurred_at' => now(),
             'note' => null,
         ]);
@@ -115,6 +117,12 @@ class ProductionOutput extends Page
                             ->minValue(0.001)
                             ->required()
                             ->live(onBlur: true),
+                        Toggle::make('consume_materials')
+                            ->label('Potong material sesuai komposisi')
+                            ->helperText('Aktif: material aktif pada komposisi barang otomatis dikurangi dari gudang material. Nonaktif: hanya barang hasil yang masuk ke gudang hasil.')
+                            ->default(true)
+                            ->live()
+                            ->columnSpanFull(),
                         DateTimePicker::make('occurred_at')
                             ->label('Tanggal & waktu')
                             ->default(now())
@@ -152,6 +160,7 @@ class ProductionOutput extends Page
                 (float) ($data['quantity'] ?? 0),
                 filled($data['occurred_at'] ?? null) ? (string) $data['occurred_at'] : null,
                 $data['note'] ?? null,
+                (bool) ($data['consume_materials'] ?? true),
             );
         } catch (ValidationException $exception) {
             throw $this->prefixFormErrors($exception);
@@ -162,13 +171,14 @@ class ProductionOutput extends Page
             ->title('Hasil produksi tercatat')
             ->body(($movement->item?->item_code ?? 'Barang').' sebanyak '
                 .Number::format((float) $movement->quantity, maxPrecision: 3, locale: app()->getLocale())
-                .' masuk ke gudang hasil produksi.')
+                .' masuk ke '.($movement->warehouse?->name ?? 'gudang hasil produksi').'.')
             ->send();
 
         $this->form->fill([
             'division_id' => $data['division_id'] ?? null,
             'item_id' => null,
             'quantity' => null,
+            'consume_materials' => (bool) ($data['consume_materials'] ?? true),
             'occurred_at' => now(),
             'note' => null,
         ]);
@@ -193,6 +203,12 @@ class ProductionOutput extends Page
                 ->icon('heroicon-o-adjustments-horizontal')
                 ->color('gray')
                 ->url(fn (): string => ProductionSettings::getUrl()),
+            Action::make('publicForm')
+                ->label('Buka form publik')
+                ->icon('heroicon-o-arrow-top-right-on-square')
+                ->color('gray')
+                ->openUrlInNewTab()
+                ->url(fn (): string => route('production-output.create')),
         ];
     }
 
@@ -205,14 +221,17 @@ class ProductionOutput extends Page
         }
 
         $setting = app(ProductionOutputService::class)->effectiveSetting($divisionId);
+        $consumeMaterials = (bool) $get('consume_materials');
 
-        $summary = 'Gudang material: <strong>'.e($setting['material_warehouse_name'] ?? '—').'</strong>'
-            .' → Gudang hasil: <strong>'.e($setting['output_warehouse_name'] ?? '—').'</strong>'
-            .' · Batch: <strong>'.e($setting['production_batch_code'] ?? '—').'</strong>';
+        $summary = 'Gudang hasil: <strong>'.e($setting['output_warehouse_name'] ?? '—').'</strong>'
+            .' · Batch: <strong>'.e($setting['production_batch_code'] ?? '—').'</strong>'
+            .($consumeMaterials
+                ? ' · Gudang material: <strong>'.e($setting['material_warehouse_name'] ?? '—').'</strong>'
+                : ' · <span style="color:#b45309;font-weight:600">material tidak dipotong</span>');
 
         $missing = [];
 
-        if ($setting['material_warehouse_id'] === null) {
+        if ($consumeMaterials && $setting['material_warehouse_id'] === null) {
             $missing[] = 'gudang material';
         }
 
@@ -234,6 +253,10 @@ class ProductionOutput extends Page
 
     private function materialPreviewHtml(Get $get): HtmlString
     {
+        if (! (bool) $get('consume_materials')) {
+            return new HtmlString('Material tidak dipotong pada pencatatan ini; hanya barang hasil produksi yang masuk ke gudang hasil.');
+        }
+
         if (blank($get('item_id'))) {
             return new HtmlString('Pilih barang untuk melihat material yang akan dipotong.');
         }
