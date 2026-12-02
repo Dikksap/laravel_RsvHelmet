@@ -13,6 +13,7 @@ use App\Models\Warehouse;
 use App\Services\ProductionOutputReportExcelService;
 use App\Services\ProductionOutputReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 use OpenSpout\Reader\XLSX\Reader;
 use Tests\TestCase;
@@ -41,7 +42,7 @@ class ProductionOutputReportTest extends TestCase
 
     public function test_guest_is_redirected_to_the_panel_login(): void
     {
-        auth()->logout();
+        Auth::logout();
 
         $this->get(route('filament.admin.production-output.report'))
             ->assertRedirectContains('/admin/login');
