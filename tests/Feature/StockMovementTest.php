@@ -989,6 +989,39 @@ class StockMovementTest extends TestCase
             ->assertCanNotSeeTableRecords([$nonMatching]);
     }
 
+    public function test_stock_transaction_table_shows_division_column(): void
+    {
+        $division = Division::factory()->create(['name' => 'Divisi Produksi']);
+
+        $movement = InventoryMovement::factory()->create([
+            'item_id' => Item::factory()->withDivision($division)->create()->getKey(),
+        ]);
+
+        Livewire::test(ListInventoryMovements::class)
+            ->assertTableColumnExists('item.division.name')
+            ->assertCanSeeTableRecords([$movement])
+            ->assertTableColumnStateSet('item.division.name', 'Divisi Produksi', $movement);
+    }
+
+    public function test_stock_transaction_table_can_be_filtered_by_division(): void
+    {
+        $division = Division::factory()->create();
+        $otherDivision = Division::factory()->create();
+
+        $matching = InventoryMovement::factory()->create([
+            'item_id' => Item::factory()->withDivision($division)->create()->getKey(),
+        ]);
+        $nonMatching = InventoryMovement::factory()->create([
+            'item_id' => Item::factory()->withDivision($otherDivision)->create()->getKey(),
+        ]);
+
+        Livewire::test(ListInventoryMovements::class)
+            ->assertTableFilterExists('division_id')
+            ->filterTable('division_id', $division->getKey())
+            ->assertCanSeeTableRecords([$matching])
+            ->assertCanNotSeeTableRecords([$nonMatching]);
+    }
+
     public function test_stock_transaction_can_be_deleted_from_the_table(): void
     {
         $balance = InventoryBalance::factory()->create([

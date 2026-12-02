@@ -191,7 +191,9 @@ class StockMovementService
 
     /**
      * Catat hasil produksi. Bila batch dipilih dan barang punya komposisi aktif,
-     * material otomatis dikurangi dari gudang material batch.
+     * material otomatis dikurangi dari gudang material batch. Atribut
+     * `material_warehouse_id` opsional menimpa gudang material batch, dipakai
+     * modul hasil produksi untuk mengikuti pengaturan per divisi.
      *
      * @param  array<string, mixed>  $attributes
      */
@@ -227,7 +229,9 @@ class StockMovementService
             return $this->record($attributes);
         }
 
-        $materialWarehouseId = $batch->material_warehouse_id ?? $attributes['warehouse_id'];
+        $materialWarehouseId = $attributes['material_warehouse_id']
+            ?? $batch->material_warehouse_id
+            ?? $attributes['warehouse_id'];
 
         $shortages = [];
 

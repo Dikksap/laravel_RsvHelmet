@@ -10,6 +10,8 @@ use App\Filament\Pages\DaftarBarangEksternal;
 use App\Filament\Pages\InventoryBalanceSummary;
 use App\Filament\Pages\ItemRequestSettings;
 use App\Filament\Pages\ItemRequestSummary;
+use App\Filament\Pages\ProductionOutput;
+use App\Filament\Pages\ProductionSettings;
 use App\Filament\Pages\StockCard;
 use App\Filament\Resources\Brands\BrandResource;
 use App\Filament\Resources\Deliveries\DeliveryResource;
@@ -96,6 +98,8 @@ class WarehouseResourcesTest extends TestCase
             ItemRequestSettings::class => ['Permintaan Barang', 'Pengaturan Permintaan'],
             DeliveryResource::class => ['Pengiriman', 'Daftar Pengiriman'],
             ProductionBatchResource::class => ['Produksi', 'Batch Produksi'],
+            ProductionOutput::class => ['Produksi', 'Hasil Produksi'],
+            ProductionSettings::class => ['Produksi', 'Pengaturan Produksi'],
             BomBuilder::class => ['Produksi', 'Komposisi Barang'],
             BatchRealization::class => ['Produksi', 'Laporan Realisasi'],
             DaftarBarangEksternal::class => ['Integrasi Eksternal', 'Barang Eksternal per Tanggal'],
@@ -174,6 +178,8 @@ class WarehouseResourcesTest extends TestCase
             'Pengaturan Permintaan',
             'Daftar Pengiriman',
             'Batch Produksi',
+            'Hasil Produksi',
+            'Pengaturan Produksi',
             'Komposisi Barang',
             'Laporan Realisasi',
             'Mapping Barang Eksternal',

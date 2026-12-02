@@ -175,7 +175,7 @@ class ItemRequestSummary extends Page implements HasTable
                     ->multiple()
                     ->searchable()
                     ->default(fn (): array => array_values(array_filter([
-                        ItemRequestSetting::query()->value('warehouse_id'),
+                        ItemRequestSetting::resolveFor(null)?->warehouse_id,
                     ], fn (mixed $value): bool => filled($value))))
                     ->query(fn (Builder $query): Builder => $query),
                 Filter::make('request_date')

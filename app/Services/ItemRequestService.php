@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Models\ItemRequest;
 use App\Models\ItemRequestLine;
 use App\Models\ItemRequestSetting;
+use App\Models\ProductionBatch;
 use App\Models\Warehouse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -27,7 +29,7 @@ class ItemRequestService
 
             $this->ensurePending($locked);
 
-            $settings = ItemRequestSetting::current();
+            $settings = ItemRequestSetting::forDivision($locked->division_id);
 
             $originId = $attributes['warehouse_id'] ?? $settings->warehouse_id;
             $destinationId = $attributes['destination_warehouse_id'] ?? $settings->destination_warehouse_id;
@@ -54,6 +56,10 @@ class ItemRequestService
                     'warehouse_id' => 'Gudang asal dan gudang tujuan harus aktif.',
                 ]);
             }
+
+            $batchId = ProductionBatch::validateSelectable(
+                $attributes['production_batch_id'] ?? $settings->production_batch_id,
+            );
 
             /** @var Collection<int, ItemRequestLine> $lines */
             $lines = $locked->lines()
@@ -138,8 +144,9 @@ class ItemRequestService
                     'occurred_at' => $attributes['occurred_at'] ?? now(),
                     'reference' => $locked->code,
                     'note' => $attributes['note'] ?? null,
+                    'production_batch_id' => $batchId,
                     'item_request_id' => $locked->getKey(),
-                    'created_by' => auth()->id(),
+                    'created_by' => Auth::id(),
                     'items' => $approvedItems,
                 ]);
             }
@@ -168,9 +175,9 @@ class ItemRequestService
                 'status' => $status,
                 'warehouse_id' => $originId,
                 'destination_warehouse_id' => $destinationId,
-                'approved_by' => $isRejected ? null : auth()->id(),
+                'approved_by' => $isRejected ? null : Auth::id(),
                 'approved_at' => $isRejected ? null : now(),
-                'rejected_by' => $isRejected ? auth()->id() : null,
+                'rejected_by' => $isRejected ? Auth::id() : null,
                 'rejected_at' => $isRejected ? now() : null,
                 'rejection_note' => $isRejected
                     ? (implode('; ', array_unique($rejectedNotes)) ?: 'Seluruh barang permintaan ditolak.')
@@ -202,7 +209,7 @@ class ItemRequestService
 
             $locked->update([
                 'status' => ItemRequest::STATUS_REJECTED,
-                'rejected_by' => auth()->id(),
+                'rejected_by' => Auth::id(),
                 'rejected_at' => now(),
                 'rejection_note' => $reason,
             ]);

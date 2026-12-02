@@ -289,7 +289,10 @@ class ItemRequestResource extends Resource
             ->fillForm(fn (ItemRequest $record): array => [
                 'lines' => self::approvalLineDefaults($record),
             ])
-            ->schema(fn (): array => self::approvalSchema(withRequestColumn: false))
+            ->schema(fn (ItemRequest $record): array => self::approvalSchema(
+                withRequestColumn: false,
+                settings: self::settingsFor($record->division_id),
+            ))
             ->action(function (ItemRequest $record, array $data, Action $action, Component $livewire): void {
                 try {
                     app(ItemRequestService::class)->approve($record, $data);
@@ -384,7 +387,7 @@ class ItemRequestResource extends Resource
                 ? null
                 : 'Atur gudang asal dan tujuan di menu Pengaturan Permintaan terlebih dahulu.')
             ->modalHeading('Setujui permintaan terpilih')
-            ->modalDescription('Barang yang sama dari beberapa permintaan digabung menjadi satu baris dengan jumlah yang dijumlahkan. Jumlah yang disetujui dibagikan berurutan ke tiap permintaan sesuai tanggal pengajuan, dan barang yang tidak dicentang akan ditolak.')
+            ->modalDescription('Barang yang sama dari beberapa permintaan digabung menjadi satu baris per gudang asal, dengan jumlah yang dijumlahkan. Jumlah yang disetujui dibagikan berurutan ke tiap permintaan sesuai tanggal pengajuan, dan barang yang tidak dicentang akan ditolak.')
             ->modalSubmitActionLabel('Simpan keputusan')
             ->modalWidth(Width::SevenExtraLarge)
             ->fillForm(fn (Collection $records): array => [
@@ -448,9 +451,17 @@ class ItemRequestResource extends Resource
     /**
      * @return array<int, Section>
      */
-    private static function approvalSchema(bool $withRequestColumn): array
+    private static function approvalSchema(bool $withRequestColumn, ?ItemRequestSetting $settings = null): array
     {
-        $settings = self::settings();
+        $settings ??= self::settingsFor(null);
+
+        $warehouseState = $withRequestColumn
+            ? 'Mengikuti pengaturan gudang tiap divisi'
+            : null;
+
+        $batchState = $withRequestColumn
+            ? 'Mengikuti pengaturan batch tiap divisi'
+            : ($settings?->productionBatch?->batch_code ?? 'Tanpa batch');
 
         return [
             Section::make('Tujuan pemindahan')
@@ -458,10 +469,14 @@ class ItemRequestResource extends Resource
                 ->schema([
                     TextEntry::make('origin_warehouse')
                         ->label('Gudang asal')
-                        ->state($settings?->warehouse?->name ?? 'Belum diatur'),
+                        ->state($warehouseState ?? $settings?->warehouse?->name ?? 'Belum diatur'),
                     TextEntry::make('destination_warehouse')
                         ->label('Gudang tujuan')
-                        ->state($settings?->destinationWarehouse?->name ?? 'Belum diatur'),
+                        ->state($warehouseState ?? $settings?->destinationWarehouse?->name ?? 'Belum diatur'),
+                    TextEntry::make('production_batch')
+                        ->label('Batch produksi')
+                        ->state($batchState)
+                        ->columnSpanFull(),
                     Textarea::make('note')
                         ->label('Catatan')
                         ->rows(2)
@@ -480,13 +495,14 @@ class ItemRequestResource extends Resource
     {
         $columns = $withRequestColumn
             ? [
-                TableColumn::make('Permintaan')->width('14%'),
-                TableColumn::make('Barang')->width('22%'),
-                TableColumn::make('Diminta')->width('8%'),
-                TableColumn::make('Stok asal')->width('10%'),
-                TableColumn::make('Setujui')->width('7%'),
-                TableColumn::make('Jumlah disetujui')->width('11%')->wrapHeader(),
-                TableColumn::make('Alasan penolakan')->width('28%')->wrapHeader(),
+                TableColumn::make('Permintaan')->width('12%'),
+                TableColumn::make('Gudang asal')->width('12%'),
+                TableColumn::make('Barang')->width('20%'),
+                TableColumn::make('Diminta')->width('7%'),
+                TableColumn::make('Stok asal')->width('9%'),
+                TableColumn::make('Setujui')->width('6%'),
+                TableColumn::make('Jumlah disetujui')->width('10%')->wrapHeader(),
+                TableColumn::make('Alasan penolakan')->width('24%')->wrapHeader(),
             ]
             : [
                 TableColumn::make('Barang')->width('28%'),
@@ -502,6 +518,9 @@ class ItemRequestResource extends Resource
         if ($withRequestColumn) {
             $rowSchema[] = Hidden::make('lines_json');
             $rowSchema[] = TextEntry::make('request_codes')
+                ->hiddenLabel()
+                ->wrap();
+            $rowSchema[] = TextEntry::make('origin_display')
                 ->hiddenLabel()
                 ->wrap();
         } else {
@@ -542,16 +561,16 @@ class ItemRequestResource extends Resource
             ->reorderable(false);
     }
 
-    private static function settings(): ?ItemRequestSetting
+    private static function settingsFor(?int $divisionId): ?ItemRequestSetting
     {
-        return ItemRequestSetting::query()
-            ->with(['warehouse', 'destinationWarehouse'])
-            ->first();
+        return ItemRequestSetting::resolveFor($divisionId)
+            ?->loadMissing(['warehouse', 'destinationWarehouse', 'productionBatch']);
     }
 
     private static function settingsConfigured(): bool
     {
         return ItemRequestSetting::query()
+            ->whereNull('division_id')
             ->whereNotNull('warehouse_id')
             ->whereNotNull('destination_warehouse_id')
             ->exists();
@@ -564,7 +583,7 @@ class ItemRequestResource extends Resource
     {
         $record->loadMissing(['lines.item.baseUom']);
 
-        $warehouseId = self::settings()?->warehouse_id;
+        $warehouseId = self::settingsFor($record->division_id)?->warehouse_id;
 
         $balances = blank($warehouseId)
             ? collect()
@@ -603,7 +622,8 @@ class ItemRequestResource extends Resource
 
     /**
      * Barang yang sama dari beberapa permintaan digabung menjadi satu baris dengan
-     * jumlah yang dijumlahkan, sehingga keputusan diambil sekali per barang.
+     * jumlah yang dijumlahkan, dipisah per gudang asal agar stok tiap divisi
+     * dihitung dari gudangnya sendiri.
      *
      * @param  Collection<int, ItemRequest>  $records
      * @return array<int, array<string, mixed>>
@@ -625,7 +645,14 @@ class ItemRequestResource extends Resource
 
         $requests->each(fn (ItemRequest $record): ItemRequest => $record->loadMissing(['lines.item.baseUom']));
 
-        $warehouseId = self::settings()?->warehouse_id;
+        $settings = ItemRequestSetting::query()->with('warehouse')->get();
+        $defaultSettings = $settings->first(fn (ItemRequestSetting $setting): bool => $setting->division_id === null);
+
+        $settingsFor = fn (?int $divisionId): ?ItemRequestSetting => $settings->first(
+            fn (ItemRequestSetting $setting): bool => $setting->division_id !== null
+                && (int) $setting->division_id === (int) $divisionId
+                && $setting->isConfigured(),
+        ) ?? $defaultSettings;
 
         $itemIds = $requests
             ->flatMap(fn (ItemRequest $record): array => $record->lines->pluck('item_id')->filter()->all())
@@ -633,20 +660,37 @@ class ItemRequestResource extends Resource
             ->values()
             ->all();
 
-        $balances = blank($warehouseId)
-            ? collect()
-            : InventoryBalance::query()
-                ->where('warehouse_id', $warehouseId)
+        $originIds = $requests
+            ->map(fn (ItemRequest $record): mixed => $settingsFor($record->division_id)?->warehouse_id)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $balances = [];
+
+        if ($originIds !== [] && $itemIds !== []) {
+            InventoryBalance::query()
+                ->whereIn('warehouse_id', $originIds)
                 ->whereIn('item_id', $itemIds)
-                ->pluck('quantity_on_hand', 'item_id');
+                ->get(['warehouse_id', 'item_id', 'quantity_on_hand'])
+                ->each(function (InventoryBalance $balance) use (&$balances): void {
+                    $balances[$balance->warehouse_id.'|'.$balance->item_id] = (float) $balance->quantity_on_hand;
+                });
+        }
 
         $groups = [];
 
         foreach ($requests as $request) {
+            $origin = $settingsFor($request->division_id);
+            $originId = $origin?->warehouse_id;
+
             foreach ($request->lines->sortBy('id') as $line) {
-                $key = self::approvalGroupKey($line);
+                $key = self::approvalGroupKey($line, $originId);
 
                 $groups[$key] ??= [
+                    'origin_id' => $originId,
+                    'origin_display' => $origin?->warehouse?->name ?? 'Belum diatur',
                     'item_id' => $line->item_id,
                     'item_label' => self::lineDisplayLabel($line),
                     'request_codes' => [],
@@ -668,12 +712,15 @@ class ItemRequestResource extends Resource
 
         foreach ($groups as $group) {
             $requested = (float) $group['requested_quantity'];
-            $available = blank($group['item_id']) ? null : (float) ($balances[$group['item_id']] ?? 0);
+            $available = blank($group['item_id'])
+                ? null
+                : (float) ($balances[$group['origin_id'].'|'.$group['item_id']] ?? 0);
             $canApprove = $available !== null && $available > 0;
 
             $rows[] = [
                 'lines_json' => json_encode($group['lines']),
                 'request_codes' => implode(', ', $group['request_codes']),
+                'origin_display' => $group['origin_display'],
                 'item_label' => $group['item_label'],
                 'requested_quantity' => $requested,
                 'requested_display' => Number::format($requested, maxPrecision: 3, locale: app()->getLocale()),
@@ -693,13 +740,15 @@ class ItemRequestResource extends Resource
         return $rows;
     }
 
-    private static function approvalGroupKey(ItemRequestLine $line): string
+    private static function approvalGroupKey(ItemRequestLine $line, mixed $originWarehouseId = null): string
     {
+        $origin = blank($originWarehouseId) ? 'tanpa-gudang' : (string) $originWarehouseId;
+
         if (filled($line->item_id)) {
-            return 'item:'.$line->item_id;
+            return $origin.'|item:'.$line->item_id;
         }
 
-        return 'manual:'.mb_strtolower(trim((string) $line->requested_item_name));
+        return $origin.'|manual:'.mb_strtolower(trim((string) $line->requested_item_name));
     }
 
     /**

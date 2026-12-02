@@ -1,0 +1,40 @@
+version: 1
+
+scope:
+  include: []
+  exclude: []
+
+repowiki:
+  template: ""
+  notes:
+    - text: >-
+        Production output is written by ProductionOutputService::record() as an
+        inventory_movements row with type in_production
+        (InventoryMovement::TYPE_IN_PRODUCTION). The "Produksi" navigation group owns
+        Hasil Produksi (ProductionOutput), Batch Produksi (ProductionBatchResource),
+        Komposisi Barang (BomBuilder), Laporan Realisasi (BatchRealization +
+        BatchRealizationDetail) and Pengaturan Produksi (ProductionSettings). Describe a
+        per-division production-output listing as a production reporting surface over
+        inventory movements, not as a new ledger.
+      author: qoder
+  documents: []
+
+knowledgecard:
+  notes:
+    - text: >-
+        Treat production reporting as its own module. Production output rows are
+        inventory_movements with type = InventoryMovement::TYPE_IN_PRODUCTION and are only
+        created through ProductionOutputService::record(); the service resolves warehouse
+        and batch per division with ProductionOutputService::effectiveSetting(), which
+        merges the division row of production_settings with the default row
+        (division_id = null). The inventory_movements table has no division_id column, so a
+        division is reached through item.division_id / item.division.name.
+      author: qoder
+    - text: >-
+        Any per-division listing (production output, stock, movements) must follow the
+        existing division convention: TextColumn::make('item.division.name')->label('Divisi')
+        plus SelectFilter::make('division_id') with a whereHas('item', ...) closure query and
+        options from Division::orderBy('name'), never ->relationship(). Domain queries live in
+        app/Services; pages in app/Filament/Pages only render the table (HasTable +
+        InteractsWithTable, blade view under resources/views/filament/pages).
+      author: qoder

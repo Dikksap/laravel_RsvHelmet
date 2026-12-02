@@ -6,6 +6,7 @@ use App\Filament\Forms\Components\InfiniteSelect;
 use App\Filament\Resources\InventoryMovements\Pages\CreateInventoryMovement;
 use App\Filament\Resources\InventoryMovements\Pages\EditInventoryMovement;
 use App\Filament\Resources\InventoryMovements\Pages\ListInventoryMovements;
+use App\Models\Division;
 use App\Models\ExternalItemMapping;
 use App\Models\InventoryBalance;
 use App\Models\InventoryMovement;
@@ -325,6 +326,11 @@ class InventoryMovementResource extends Resource
                     ->label('Barang')
                     ->searchable()
                     ->wrap(),
+                TextColumn::make('item.division.name')
+                    ->label('Divisi')
+                    ->placeholder('—')
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('warehouse.name')
                     ->label('Gudang')
                     ->searchable()
@@ -367,6 +373,19 @@ class InventoryMovementResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                SelectFilter::make('division_id')
+                    ->label('Divisi')
+                    ->options(fn (): array => Division::query()
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['value'] ?? null),
+                        fn (Builder $query): Builder => $query->whereHas(
+                            'item',
+                            fn (Builder $query): Builder => $query->where('division_id', $data['value']),
+                        ),
+                    )),
                 SelectFilter::make('type')
                     ->label('Jenis transaksi')
                     ->options(InventoryMovement::typeOptions()),
