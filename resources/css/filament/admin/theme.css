@@ -781,3 +781,138 @@
     font-size: 0.75rem;
     letter-spacing: 0.04em;
 }
+
+/* Dasbor */
+
+/* Jarak ant widget dibuat rapat supaya seluruh ringkasan muat dalam satu layar. */
+.fi-page-dashboard .fi-sc-has-gap {
+    gap: 1rem;
+}
+
+/* Kartu KPI: latar putih, garis tipis, dan aksen amber hanya saat disentuh. */
+.fi-page-dashboard .fi-wi-stats-overview-stat {
+    padding: 1.125rem 1.25rem;
+    border-radius: 0.75rem;
+    background-color: #ffffff;
+    box-shadow:
+        0 0 0 1px #e9ecef,
+        0 1px 2px rgb(15 23 42 / 0.04);
+    transition:
+        box-shadow 160ms ease,
+        transform 160ms ease;
+}
+
+.dark .fi-page-dashboard .fi-wi-stats-overview-stat {
+    background-color: #111827;
+    box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.08),
+        0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+@media (hover: hover) {
+    .fi-page-dashboard .fi-wi-stats-overview-stat:hover {
+        box-shadow:
+            0 0 0 1px rgb(245 158 11 / 0.4),
+            0 14px 28px -22px rgb(15 23 42 / 0.55);
+        transform: translateY(-1px);
+    }
+
+    .dark .fi-page-dashboard .fi-wi-stats-overview-stat:hover {
+        box-shadow:
+            0 0 0 1px rgb(251 191 36 / 0.45),
+            0 14px 28px -22px rgb(0 0 0 / 0.9);
+    }
+}
+
+.fi-page-dashboard .fi-wi-stats-overview-stat .fi-wi-stats-overview-stat-label-ctn > .fi-icon {
+    width: 1rem;
+    height: 1rem;
+    color: #94a3b8;
+    transition: color 160ms ease;
+}
+
+.fi-page-dashboard .fi-wi-stats-overview-stat:hover .fi-wi-stats-overview-stat-label-ctn > .fi-icon {
+    color: #d97706;
+}
+
+.dark .fi-page-dashboard .fi-wi-stats-overview-stat .fi-wi-stats-overview-stat-label-ctn > .fi-icon {
+    color: #64748b;
+}
+
+.dark .fi-page-dashboard .fi-wi-stats-overview-stat:hover .fi-wi-stats-overview-stat-label-ctn > .fi-icon {
+    color: #fbbf24;
+}
+
+.fi-page-dashboard .fi-wi-stats-overview-stat .fi-wi-stats-overview-stat-label {
+    color: #64748b;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+.dark .fi-page-dashboard .fi-wi-stats-overview-stat .fi-wi-stats-overview-stat-label {
+    color: #94a3b8;
+}
+
+.fi-page-dashboard .fi-wi-stats-overview-stat .fi-wi-stats-overview-stat-value {
+    color: #0f172a;
+    font-size: 1.875rem;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+}
+
+.dark .fi-page-dashboard .fi-wi-stats-overview-stat .fi-wi-stats-overview-stat-value {
+    color: #f8fafc;
+}
+
+.fi-page-dashboard .fi-wi-stats-overview-stat .fi-wi-stats-overview-stat-description:not(.fi-color) {
+    color: #64748b;
+    font-size: 0.75rem;
+}
+
+.dark .fi-page-dashboard .fi-wi-stats-overview-stat .fi-wi-stats-overview-stat-description:not(.fi-color) {
+    color: #94a3b8;
+}
+
+/* Kartu grafik memakai bahasa visual yang sama dengan kartu KPI. */
+.fi-page-dashboard .fi-wi-chart .fi-section {
+    border-radius: 0.75rem;
+    box-shadow:
+        0 0 0 1px #e9ecef,
+        0 1px 2px rgb(15 23 42 / 0.04);
+}
+
+.dark .fi-page-dashboard .fi-wi-chart .fi-section {
+    box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.08),
+        0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+.fi-page-dashboard .fi-wi-chart .fi-section-header {
+    padding-block: 0.75rem;
+}
+
+.fi-page-dashboard .fi-wi-chart .fi-section-header-heading {
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+
+.fi-page-dashboard .fi-wi-chart .fi-section-header-description {
+    font-size: 0.75rem;
+}
+
+/* Tabel ringkasan diberi garis tipis agar sepadan dengan kartu di atasnya. */
+.fi-page-dashboard .fi-ta-ctn {
+    box-shadow:
+        0 0 0 1px #e9ecef,
+        0 1px 2px rgb(15 23 42 / 0.04);
+}
+
+.dark .fi-page-dashboard .fi-ta-ctn {
+    box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.08),
+        0 1px 2px rgb(0 0 0 / 0.4);
+}

@@ -14,9 +14,19 @@
 - [InventoryMovement.php](file://app/Models/InventoryMovement.php)
 - [ProductionBatch.php](file://app/Models/ProductionBatch.php)
 - [ProductionSetting.php](file://app/Models/ProductionSetting.php)
+- [Item.php](file://app/Models/Item.php)
+- [Division.php](file://app/Models/Division.php)
 - [web.php](file://routes/web.php)
 - [production-output-summary.blade.php](file://resources/views/filament/pages/production-output-summary.blade.php)
 </cite>
+
+## Update Summary
+**Changes Made**
+- Updated item filtering behavior to enforce division-based scoping for production output recording.
+- Added documentation for the new requirement that users must select a production division before selecting items.
+- Enhanced material consumption logic documentation to reflect division-scoped item availability.
+- Updated component analysis sections to document the division filtering implementation.
+- Added troubleshooting guidance for division-related validation errors.
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -30,10 +40,11 @@
 9. [Conclusion](#conclusion)
 
 ## Introduction
-This document explains how production output is recorded, validated, reported, and exported in the application. Production output is not a separate ledger; it is an inventory movement with type `in_production`. The “Produksi” navigation group owns the recording surface, the per-division summary listing, batch realization pages, bill-of-materials composition, and production settings.
+This document explains how production output is recorded, validated, reported, and exported in the application. Production output is not a separate ledger; it is an inventory movement with type `in_production`. The "Produksi" navigation group owns the recording surface, the per-division summary listing, batch realization pages, bill-of-materials composition, and production settings.
 
 The key design principle is:
 - Recording produces one or more `inventory_movements` rows.
+- Division selection is required before item selection, scoping available items to those belonging to the selected division.
 - When material consumption is enabled, each active component becomes an outgoing production movement linked to the output movement as its parent.
 - Reporting surfaces read from `inventory_movements` filtered by `TYPE_IN_PRODUCTION`, grouped by division, item, batch, warehouse, and date range.
 
@@ -61,6 +72,8 @@ subgraph "Data Layer"
 MovementModel["InventoryMovement"]
 BatchModel["ProductionBatch"]
 SettingModel["ProductionSetting"]
+ItemModel["Item"]
+DivisionModel["Division"]
 end
 AdminPage --> OutputService
 PublicForm --> OutputService
@@ -73,6 +86,8 @@ PdfController --> ReportService
 ExcelController --> ReportService
 ExcelController --> ExcelService
 ReportService --> MovementModel
+OutputService --> ItemModel
+OutputService --> DivisionModel
 ```
 
 **Diagram sources**
@@ -88,6 +103,8 @@ ReportService --> MovementModel
 - [InventoryMovement.php:30-45](file://app/Models/InventoryMovement.php#L30-L45)
 - [ProductionBatch.php:24-35](file://app/Models/ProductionBatch.php#L24-L35)
 - [ProductionSetting.php:9-14](file://app/Models/ProductionSetting.php#L9-L14)
+- [Item.php:42-45](file://app/Models/Item.php#L42-L45)
+- [Division.php:12-15](file://app/Models/Division.php#L12-L15)
 
 **Section sources**
 - [ProductionOutput.php:29-43](file://app/Filament/Pages/ProductionOutput.php#L29-L43)
@@ -100,8 +117,8 @@ ReportService --> MovementModel
 |---|---|---|
 | `ProductionOutputService` | Validates production items, resolves per-division production settings, previews required materials, and records production output. | Uses `effectiveSetting()` to merge default and division-specific settings; delegates actual stock changes to `StockMovementService::recordProductionOutput()`. |
 | `StockMovementService` | Low-level inventory movement persistence and balance updates. | `recordProductionOutput()` creates the incoming production movement and optional outgoing component movements under a parent-child relationship. |
-| `ProductionOutput` (Filament page) | Admin form for recording one production output at a time. | Shows effective warehouse/batch configuration, material preview, and success notification. |
-| `ProductionOutputForm` (Livewire) | Public multi-line production output form. | Validates multiple lines, prevents duplicate items, enforces missing production settings, and records all lines inside a database transaction. |
+| `ProductionOutput` (Filament page) | Admin form for recording one production output at a time. | Shows effective warehouse/batch configuration, material preview, and success notification. Requires division selection first. |
+| `ProductionOutputForm` (Livewire) | Public multi-line production output form. | Validates multiple lines, prevents duplicate items, enforces missing production settings, and records all lines inside a database transaction. Requires division selection before item selection. |
 | `ProductionOutputSummary` (Filament page) | Per-division reporting surface over `inventory_movements`. | Filters by division, batch, warehouse, date range, and search; computes per-division totals using the current table query. |
 | `ProductionOutputReportService` | Builds report data for PDF and Excel exports. | Applies the same filters used by the summary table and groups results by division and item. |
 | `ProductionOutputReportPdfController` | Streams a landscape A4 PDF report. | Passes user name into the report view. |
@@ -109,6 +126,8 @@ ReportService --> MovementModel
 | `InventoryMovement` | Central movement model. | Defines `TYPE_IN_PRODUCTION` and relationships to item, warehouse, production batch, and child movements. |
 | `ProductionBatch` | Tracks planned production batches. | Provides selectable options, validation, and links to movements. |
 | `ProductionSetting` | Stores default and per-division production configuration. | Resolves material warehouse, output warehouse, and production batch. |
+| `Item` | Product and semi-material definition. | Links to division through `division_id` field and provides base unit of measure relationships. |
+| `Division` | Organizational unit for production tracking. | Contains active divisions that scope available production items. |
 
 **Section sources**
 - [ProductionOutputService.php:15-211](file://app/Services/ProductionOutputService.php#L15-L211)
@@ -121,10 +140,12 @@ ReportService --> MovementModel
 - [InventoryMovement.php:30-109](file://app/Models/InventoryMovement.php#L30-L109)
 - [ProductionBatch.php:24-125](file://app/Models/ProductionBatch.php#L24-L125)
 - [ProductionSetting.php:9-103](file://app/Models/ProductionSetting.php#L9-L103)
+- [Item.php:42-179](file://app/Models/Item.php#L42-L179)
+- [Division.php:12-32](file://app/Models/Division.php#L12-L32)
 
 ## Architecture Overview
-Production output flows through three layers:
-1. **Interface layer**: Filament pages and Livewire forms collect user input.
+Production output flows through three layers with enhanced division-based item filtering:
+1. **Interface layer**: Filament pages and Livewire forms collect user input, requiring division selection before item selection.
 2. **Service layer**: `ProductionOutputService` validates business rules and delegates stock changes to `StockMovementService`.
 3. **Persistence layer**: `StockMovementService` writes `inventory_movements` and updates `inventory_balances`.
 
@@ -136,8 +157,9 @@ participant Livewire as "ProductionOutputForm"
 participant Service as "ProductionOutputService"
 participant Movement as "StockMovementService"
 participant DB as "Database"
-User->>AdminPage : Select division, item, quantity
-AdminPage->>Service : record(...)
+User->>AdminPage : Select division first
+AdminPage->>AdminPage : Validate division selection
+AdminPage->>Service : record(divisionId, itemId, quantity)
 Service->>Service : effectiveSetting(divisionId)
 Service->>Movement : recordProductionOutput(attributes)
 Movement->>DB : Create IN_PRODUCTION movement
@@ -145,7 +167,8 @@ Movement->>DB : Create OUT_PRODUCTION movements for components
 Movement-->>Service : InventoryMovement
 Service-->>AdminPage : Success result
 AdminPage-->>User : Notification
-User->>Livewire : Submit multiple lines
+User->>Livewire : Select division, then submit multiple lines
+Livewire->>Livewire : Filter items by division
 Livewire->>Service : record(...) per line
 Service->>Movement : recordProductionOutput(...)
 Movement->>DB : Transactional write
@@ -161,13 +184,14 @@ Livewire-->>User : Recorded movement list
 ## Detailed Component Analysis
 
 ### Production Output Recording Flow
-Recording a production output follows a strict validation and configuration resolution path before any stock is changed.
+Recording a production output follows a strict validation and configuration resolution path with enhanced division-based item filtering before any stock is changed.
 
 ```mermaid
 flowchart TD
-Start(["Record Input"]) --> ValidateQuantity["Validate quantity > 0"]
-ValidateQuantity --> LoadItem["Load item with active components"]
-LoadItem --> HasComponents{"Has active components?"}
+Start(["Record Input"]) --> SelectDivision["Select production division"]
+SelectDivision --> ValidateQuantity["Validate quantity > 0"]
+ValidateQuantity --> LoadItems["Load items scoped by division"]
+LoadItems --> HasComponents{"Has active components?"}
 HasComponents --> |No| ErrorNoComponents["Throw validation error"]
 HasComponents --> ResolveSettings["Resolve effective production settings"]
 ResolveSettings --> CheckOutputWarehouse{"Output warehouse set?"}
@@ -191,7 +215,8 @@ ErrorMissingBatch --> End
 
 #### Validation Rules
 - Quantity must be greater than zero.
-- Item must exist and have at least one active component.
+- Division must be selected before item selection.
+- Item must exist, belong to the selected division, and have at least one active component.
 - Division-specific or default production settings must provide:
   - Output warehouse.
   - Material warehouse when consuming materials.
@@ -233,8 +258,38 @@ ProductionOutputService --> ProductionSetting : "reads default and division over
 - [ProductionOutputService.php:46-74](file://app/Services/ProductionOutputService.php#L46-L74)
 - [ProductionSetting.php:18-50](file://app/Models/ProductionSetting.php#L18-L50)
 
+### Division-Based Item Filtering
+**Updated** The system now requires users to select a production division before selecting items. Items are filtered to only show those belonging to the selected division and having active components.
+
+- `recordableItems()` returns items scoped to the selected division with active components.
+- `searchItems()` applies the same division filter during item search functionality.
+- `recordableItemRule()` validates that selected items belong to the chosen division.
+- Changing division clears existing lines because production output belongs to one division.
+
+```mermaid
+flowchart TD
+Start(["Item Selection"]) --> CheckDivision{"Division selected?"}
+CheckDivision --> |No| EmptyList["Return empty item list"]
+CheckDivision --> |Yes| QueryItems["Query items with active components"]
+QueryItems --> ApplyDivisionFilter["Apply division_id filter"]
+ApplyDivisionFilter --> LoadBalances["Load balances for component items"]
+LoadBalances --> ComputeRows["Compute required, on_hand, shortage"]
+ComputeRows --> ReturnPreview["Return preview rows"]
+EmptyList --> End(["End"])
+ReturnPreview --> End
+```
+
+**Diagram sources**
+- [ProductionOutputForm.php:290-303](file://app/Livewire/ProductionOutputForm.php#L290-L303)
+- [ProductionOutputForm.php:308-328](file://app/Livewire/ProductionOutputForm.php#L308-L328)
+- [ProductionOutputForm.php:330-356](file://app/Livewire/ProductionOutputForm.php#L330-L356)
+
+**Section sources**
+- [ProductionOutputForm.php:53-93](file://app/Livewire/ProductionOutputForm.php#L53-93)
+- [ProductionOutputForm.php:290-356](file://app/Livewire/ProductionOutputForm.php#L290-L356)
+
 ### Material Preview and Consumption
-Before recording, the system can show which materials will be consumed and whether current stock is sufficient.
+Before recording, the system can show which materials will be consumed and whether current stock is sufficient. Division selection affects material consumption logic by determining which items are available for production.
 
 - `itemsWithCompositionQuery()` returns stockable, non-variant items that have active components.
 - `materialPreview()` calculates required quantities based on active components and compares them against the selected material warehouse.
@@ -302,8 +357,8 @@ InventoryMovement --> InventoryMovement : "parent_movement_id"
 ### Filament Pages
 #### Hasil Produksi
 The admin page provides a single-record form with live field behavior:
-- Division selection determines effective production settings.
-- Item selection is limited to items with active components.
+- Division selection determines effective production settings and scopes available items.
+- Item selection is limited to items with active components that belong to the selected division.
 - Material preview shows required materials, current stock, and shortages.
 - Saving calls `ProductionOutputService::record()` and displays a success notification.
 
@@ -325,8 +380,11 @@ The summary page is a production reporting surface over `inventory_movements`:
 - [production-output-summary.blade.php:1-29](file://resources/views/filament/pages/production-output-summary.blade.php#L1-L29)
 
 ### Livewire Public Form
-The public form supports multiple production lines in one submission:
+**Updated** The public form now enforces division-based item filtering throughout the production output workflow:
+
+The public form supports multiple production lines in one submission with enhanced division scoping:
 - Changing division clears existing lines because production output belongs to one division.
+- Items are filtered to only show those belonging to the selected division and having active components.
 - Duplicate items across lines are rejected.
 - Missing production settings are validated before saving.
 - All lines are recorded inside a database transaction.
@@ -383,7 +441,7 @@ Excel-->>Summary : Excel download
 - [ProductionOutputReportExcelService.php:191-283](file://app/Services/ProductionOutputReportExcelService.php#L191-L283)
 
 ## Dependency Analysis
-The production output subsystem has clear separation between UI, service logic, and persistence.
+The production output subsystem has clear separation between UI, service logic, and persistence with enhanced division-based filtering.
 
 ```mermaid
 graph LR
@@ -397,6 +455,8 @@ SummaryPage["ProductionOutputSummary"] --> ReportService["ProductionOutputReport
 PdfController["ProductionOutputReportPdfController"] --> ReportService
 ExcelController["ProductionOutputReportExcelController"] --> ReportService
 ExcelController --> ExcelService["ProductionOutputReportExcelService"]
+OutputService --> ItemModel["Item"]
+OutputService --> DivisionModel["Division"]
 ```
 
 **Diagram sources**
@@ -407,12 +467,15 @@ ExcelController --> ExcelService["ProductionOutputReportExcelService"]
 - [ProductionOutputSummary.php:5-22](file://app/Filament/Pages/ProductionOutputSummary.php#L5-L22)
 - [ProductionOutputReportPdfController.php:5-8](file://app/Http/Controllers/ProductionOutputReportPdfController.php#L5-L8)
 - [ProductionOutputReportExcelController.php:5-8](file://app/Http/Controllers/ProductionOutputReportExcelController.php#L5-L8)
+- [Item.php:42-45](file://app/Models/Item.php#L42-L45)
+- [Division.php:12-15](file://app/Models/Division.php#L12-L15)
 
 Key coupling observations:
 - `ProductionOutputService` depends on `StockMovementService` rather than writing directly to the database.
 - `StockMovementService` encapsulates both movement creation and balance updates, keeping inventory consistency centralized.
 - Report controllers depend on `ProductionOutputReportService`, not on UI state.
 - Filament pages and Livewire components share the same business rule source: `ProductionOutputService`.
+- Item selection is now strictly scoped to the selected division throughout the workflow.
 
 **Section sources**
 - [ProductionOutputService.php:15-19](file://app/Services/ProductionOutputService.php#L15-L19)
@@ -426,33 +489,35 @@ Key coupling observations:
 - **Transaction safety**: Both the Livewire form and stock movement operations wrap writes in transactions to prevent partial state.
 - **Locking**: Balance updates use row locking to protect concurrent stock changes.
 - **Report streaming**: Excel export streams rows rather than holding large structures in memory unnecessarily.
-
-[No sources needed since this section provides general guidance]
+- **Division scoping**: Item queries apply division filters early to reduce result sets and improve performance.
 
 ## Troubleshooting Guide
 | Symptom | Likely Cause | Resolution |
 |---|---|---|
 | Cannot record production output | Missing output warehouse, material warehouse, or production batch in production settings | Configure Pengaturan Produksi for the selected division or default settings. |
-| Item cannot be selected | Item does not have active components or is not stockable | Add active components in Komposisi Barang and ensure the item is stockable. |
+| Item cannot be selected | Item does not have active components, is not stockable, or does not belong to selected division | Add active components in Komposisi Barang, ensure the item is stockable, and verify it belongs to the selected division. |
 | Material shortage error during recording | Insufficient stock in the material warehouse | Increase stock or disable material consumption if appropriate. |
 | Duplicate item error in public form | Same item selected in multiple lines | Remove duplicate lines or consolidate into one line. |
 | Division setting error in public form | Required production settings are missing for the selected division | Complete Pengaturan Produksi for the division. |
 | No data in summary or reports | Filters exclude all movements | Clear or adjust division, batch, warehouse, date range, or search filters. |
 | Cancelled batch cannot be selected | Batch status is cancelled | Use a running or completed batch, or create a new batch. |
+| **New: Item selection blocked** | Division not selected or item doesn't belong to selected division | Select a production division first, then choose items that belong to that division. |
+| **New: "Barang tidak tersedia pada divisi terpilih"** | Selected item doesn't match the chosen division | Choose items from the dropdown that appear for the selected division. |
 
 **Section sources**
 - [ProductionOutputService.php:138-182](file://app/Services/ProductionOutputService.php#L138-L182)
 - [ProductionOutputForm.php:117-179](file://app/Livewire/ProductionOutputForm.php#L117-L179)
 - [ProductionOutputForm.php:386-405](file://app/Livewire/ProductionOutputForm.php#L386-L405)
+- [ProductionOutputForm.php:330-356](file://app/Livewire/ProductionOutputForm.php#L330-L356)
 - [ProductionBatch.php:94-115](file://app/Models/ProductionBatch.php#L94-L115)
 - [StockMovementService.php:242-258](file://app/Services/StockMovementService.php#L242-L258)
 
 ## Conclusion
-Production output in this application is intentionally simple and audit-friendly:
+Production output in this application is intentionally simple and audit-friendly with enhanced division-based control:
 - Recording produces `inventory_movements` with type `in_production`.
+- Division selection is required before item selection, ensuring proper organizational scoping.
 - Automatic material consumption creates related outgoing movements linked by parent-child relationships.
 - Configuration is driven by default and per-division production settings.
 - Reporting surfaces read from the same movement ledger, ensuring consistency between recording and analysis.
 - PDF and Excel exports reuse the same filter contract as the summary table, making operational reporting predictable and traceable.
-
-[No sources needed since this section summarizes without analyzing specific files]
+- Division-based item filtering ensures that production outputs are properly attributed to the correct organizational units.

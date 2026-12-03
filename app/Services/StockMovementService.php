@@ -33,6 +33,7 @@ class StockMovementService
                 'type',
                 'item_id',
                 'warehouse_id',
+                'division_id',
                 'production_batch_id',
                 'stock_opname_id',
                 'item_request_id',
@@ -91,6 +92,7 @@ class StockMovementService
         $shared = Arr::only($attributes, [
             'type',
             'warehouse_id',
+            'division_id',
             'production_batch_id',
             'vendor_id',
             'occurred_at',

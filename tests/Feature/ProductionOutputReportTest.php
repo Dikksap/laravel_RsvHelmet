@@ -53,8 +53,12 @@ class ProductionOutputReportTest extends TestCase
         $division = Division::factory()->create(['name' => 'Divisi A']);
         $otherDivision = Division::factory()->create(['name' => 'Divisi B']);
 
-        $matching = $this->movement(Item::factory()->withDivision($division)->create(), 5);
-        $otherDivisionMovement = $this->movement(Item::factory()->withDivision($otherDivision)->create(), 3);
+        $matching = $this->movement(Item::factory()->withDivision($otherDivision)->create(), 5, [
+            'division_id' => $division->getKey(),
+        ]);
+        $otherDivisionMovement = $this->movement(Item::factory()->withDivision($division)->create(), 3, [
+            'division_id' => $otherDivision->getKey(),
+        ]);
         $this->movement(Item::factory()->create(), 2);
 
         InventoryMovement::factory()->create([
@@ -151,15 +155,28 @@ class ProductionOutputReportTest extends TestCase
         $this->assertNotContains($other->getKey(), $report['movements']->modelKeys());
     }
 
+    public function test_report_search_matches_the_producing_division(): void
+    {
+        $division = Division::factory()->create(['name' => 'Divisi Pre Assembly']);
+
+        $matching = $this->movement(Item::factory()->create(), 4, ['division_id' => $division->getKey()]);
+        $other = $this->movement(Item::factory()->create(), 6);
+
+        $report = app(ProductionOutputReportService::class)->build(['search' => 'Pre Assembly']);
+
+        $this->assertSame([$matching->getKey()], $report['movements']->modelKeys());
+        $this->assertNotContains($other->getKey(), $report['movements']->modelKeys());
+    }
+
     public function test_report_summarises_the_quantity_per_division(): void
     {
         $division = Division::factory()->create(['name' => 'Divisi A']);
         $otherDivision = Division::factory()->create(['name' => 'Divisi B']);
 
-        $item = Item::factory()->withDivision($division)->create();
-        $this->movement($item, 4);
-        $this->movement($item, 6);
-        $this->movement(Item::factory()->withDivision($otherDivision)->create(), 3);
+        $item = Item::factory()->create();
+        $this->movement($item, 4, ['division_id' => $division->getKey()]);
+        $this->movement($item, 6, ['division_id' => $division->getKey()]);
+        $this->movement(Item::factory()->create(), 3, ['division_id' => $otherDivision->getKey()]);
 
         $report = app(ProductionOutputReportService::class)->build([]);
 
@@ -206,8 +223,12 @@ class ProductionOutputReportTest extends TestCase
         $division = Division::factory()->create(['name' => 'Divisi A']);
         $otherDivision = Division::factory()->create(['name' => 'Divisi B']);
 
-        $this->movement(Item::factory()->withDivision($division)->create(['item_code' => 'HELM-A']), 5);
-        $this->movement(Item::factory()->withDivision($otherDivision)->create(['item_code' => 'HELM-B']), 8);
+        $this->movement(Item::factory()->create(['item_code' => 'HELM-A']), 5, [
+            'division_id' => $division->getKey(),
+        ]);
+        $this->movement(Item::factory()->create(['item_code' => 'HELM-B']), 8, [
+            'division_id' => $otherDivision->getKey(),
+        ]);
 
         $report = app(ProductionOutputReportService::class)->build([
             'division_id' => $division->getKey(),
@@ -239,7 +260,7 @@ class ProductionOutputReportTest extends TestCase
     public function test_page_shows_the_report_action_and_carries_the_active_filters(): void
     {
         $division = Division::factory()->create(['name' => 'Divisi A']);
-        $this->movement(Item::factory()->withDivision($division)->create(), 4);
+        $this->movement(Item::factory()->create(), 4, ['division_id' => $division->getKey()]);
 
         $page = Livewire::test(ProductionOutputSummary::class)
             ->assertActionExists('report')
@@ -255,7 +276,7 @@ class ProductionOutputReportTest extends TestCase
     public function test_page_shows_the_excel_action_and_carries_the_active_filters(): void
     {
         $division = Division::factory()->create(['name' => 'Divisi A']);
-        $this->movement(Item::factory()->withDivision($division)->create(), 4);
+        $this->movement(Item::factory()->create(), 4, ['division_id' => $division->getKey()]);
 
         $page = Livewire::test(ProductionOutputSummary::class)
             ->assertActionExists('excel')
@@ -284,14 +305,14 @@ class ProductionOutputReportTest extends TestCase
         $division = Division::factory()->create(['name' => 'Divisi A']);
         $otherDivision = Division::factory()->create(['name' => 'Divisi B']);
 
-        $this->movement(Item::factory()->withDivision($division)->create([
+        $this->movement(Item::factory()->create([
             'item_code' => 'HELM-A',
             'item_name' => 'Helm A',
-        ]), 4);
-        $this->movement(Item::factory()->withDivision($otherDivision)->create([
+        ]), 4, ['division_id' => $division->getKey()]);
+        $this->movement(Item::factory()->create([
             'item_code' => 'HELM-B',
             'item_name' => 'Helm B',
-        ]), 9);
+        ]), 9, ['division_id' => $otherDivision->getKey()]);
 
         $report = app(ProductionOutputReportService::class)->build([
             'division_id' => $division->getKey(),

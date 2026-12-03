@@ -48,6 +48,7 @@ class ProductionOutputTest extends TestCase
 
         $this->assertSame($batch->getKey(), $output->production_batch_id);
         $this->assertSame($outputWarehouse->getKey(), $output->warehouse_id);
+        $this->assertSame($division->getKey(), $output->division_id);
         $this->assertSame($product->getKey(), $output->item_id);
         $this->assertEqualsWithDelta(4.0, (float) $output->quantity, 0.001);
         $this->assertStringStartsWith('PRODUKSI-', (string) $output->reference);

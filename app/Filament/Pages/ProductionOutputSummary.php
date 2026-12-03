@@ -41,7 +41,7 @@ class ProductionOutputSummary extends Page implements HasTable
 
     public function getSubheading(): ?string
     {
-        return 'Daftar hasil produksi yang sudah masuk ke gudang hasil, dikelompokkan per divisi barang hasilnya. Divisi mengikuti data barang pada master barang.';
+        return 'Daftar hasil produksi yang sudah masuk ke gudang hasil, dikelompokkan per divisi yang membuatnya. Kolom "Dibuat oleh" diambil dari divisi yang dipilih saat mencatat hasil produksi.';
     }
 
     /**
@@ -105,17 +105,23 @@ class ProductionOutputSummary extends Page implements HasTable
         return $table
             ->query(fn (): Builder => InventoryMovement::query()
                 ->where('type', InventoryMovement::TYPE_IN_PRODUCTION)
-                ->with(['item.division', 'item.baseUom', 'warehouse', 'productionBatch']))
+                ->with(['division', 'item.division', 'item.baseUom', 'warehouse', 'productionBatch']))
             ->columns([
                 TextColumn::make('occurred_at')
                     ->label('Waktu')
                     ->dateTime()
                     ->sortable(),
-                TextColumn::make('item.division.name')
-                    ->label('Divisi')
+                TextColumn::make('division.name')
+                    ->label('Dibuat oleh')
                     ->placeholder('—')
                     ->sortable()
                     ->searchable(),
+                TextColumn::make('item.division.name')
+                    ->label('Divisi Barang')
+                    ->placeholder('—')
+                    ->sortable()
+                    ->searchable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('productionBatch.batch_code')
                     ->label('Batch')
                     ->placeholder('—')
@@ -156,17 +162,14 @@ class ProductionOutputSummary extends Page implements HasTable
             ])
             ->filters([
                 SelectFilter::make('division_id')
-                    ->label('Divisi')
+                    ->label('Dibuat oleh')
                     ->options(fn (): array => Division::query()
                         ->orderBy('name')
                         ->pluck('name', 'id')
                         ->all())
                     ->query(fn (Builder $query, array $data): Builder => $query->when(
                         filled($data['value'] ?? null),
-                        fn (Builder $query): Builder => $query->whereHas(
-                            'item',
-                            fn (Builder $query): Builder => $query->where('division_id', $data['value']),
-                        ),
+                        fn (Builder $query): Builder => $query->where('division_id', $data['value']),
                     )),
                 SelectFilter::make('production_batch_id')
                     ->label('Batch')
@@ -224,8 +227,7 @@ class ProductionOutputSummary extends Page implements HasTable
 
         return DB::query()
             ->fromSub($query->toBase(), 'outputs')
-            ->join('items', 'items.id', '=', 'outputs.item_id')
-            ->leftJoin('divisions', 'divisions.id', '=', 'items.division_id')
+            ->leftJoin('divisions', 'divisions.id', '=', 'outputs.division_id')
             ->groupBy('divisions.name')
             ->orderBy('divisions.name')
             ->selectRaw('coalesce(divisions.name, ?) as division_name', ['—'])

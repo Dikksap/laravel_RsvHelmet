@@ -6,13 +6,17 @@
 - [StockMovementService.php](file://app/Services/StockMovementService.php)
 - [InventoryMovementResource.php](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php)
 - [CreateInventoryMovement.php](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php)
+- [ListInventoryMovements.php](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php)
+- [StockTransactionReportPdfController.php](file://app/Http/Controllers/StockTransactionReportPdfController.php)
+- [StockTransactionReportExcelController.php](file://app/Http/Controllers/StockTransactionReportExcelController.php)
+- [StockTransactionReportService.php](file://app/Services/StockTransactionReportService.php)
+- [AdminPanelProvider.php](file://app/Providers/Filament/AdminPanelProvider.php)
 - [Delivery.php](file://app/Models/Delivery.php)
 - [DeliveryService.php](file://app/Services/DeliveryService.php)
 - [2026_11_27_000003_add_delivery_id_to_inventory_movements_table.php](file://database/migrations/2026_11_27_000003_add_delivery_id_to_inventory_movements_table.php)
 - [Vendor.php](file://app/Models/Vendor.php)
 - [InventoryBalanceResource.php](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php)
 - [StockCard.php](file://app/Filament/Pages/StockCard.php)
-- [ListInventoryMovements.php](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php)
 - [MovementsRelationManager.php](file://app/Filament/Resources/Deliveries/RelationManagers/MovementsRelationManager.php)
 - [StockMovementTest.php](file://tests/Feature/StockMovementTest.php)
 - [MassStockTransferTest.php](file://tests/Feature/MassStockTransferTest.php)
@@ -24,24 +28,17 @@
 - [ProductionBatch.php](file://app/Models/ProductionBatch.php)
 - [EditInventoryMovement.php](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php)
 - [InventoryMovementBatchEditTest.php](file://tests/Feature/InventoryMovementBatchEditTest.php)
+- [StockTransactionReportTest.php](file://tests/Feature/StockTransactionReportTest.php)
 </cite>
 
 ## Update Summary
 **Changes Made**   
-- **Added multi-item transaction capabilities with repeater-based UI for bulk item entry**
-- **Enhanced model with multiItemTypes() and supportsMultipleItems() methods for type validation**
-- **Implemented recordMany() method in StockMovementService for processing multiple items in single transactions**
-- **Updated form logic to conditionally show repeater interface based on transaction type support**
-- **Added comprehensive testing for multi-item functionality including duplicate row merging and stock validation**
-- Enhanced production batch integration with automatic material consumption and external API support
-- Added comprehensive bulk transfer actions for multiple items across different warehouses
-- Improved filtering capabilities for inventory movements and stock cards
-- Added component consumption preview and material shortage validation
-- Enhanced external production output integration with batch and variant selection
-- Added vendor tracking for purchase transactions with foreign key relationship and restrictive delete behavior
-- Implemented conditional form visibility for incoming purchase types with vendor field
-- Added delivery_id foreign key relationship for traceability between inventory movements and their originating deliveries
-- Added comprehensive batch editing functionality including bulk editing for production batches, individual record editing page, and enhanced service layer methods for batch management
+- **Added report generation functionality with filter preservation for 'Cetak laporan' (Print Report) and 'Ekspor Excel' (Export Excel) actions**
+- **Enhanced ListInventoryMovements page with getReportUrl() and getExportUrl() methods that preserve active table filters, search terms, and date ranges**
+- **Implemented StockTransactionReportService for building filtered reports from current table state**
+- **Added PDF and Excel controllers that accept query parameters for filter preservation**
+- **Updated routes configuration for stock transaction report endpoints**
+- **Added comprehensive testing for filter preservation across all report types**
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -51,19 +48,20 @@
 5. [Detailed Component Analysis](#detailed-component-analysis)
 6. [Multi-Item Transaction System](#multi-item-transaction-system)
 7. [Repeater-Based Bulk Entry Interface](#repeater-based-bulk-entry-interface)
-8. [Delivery Traceability Integration](#delivery-traceability-integration)
-9. [Vendor Tracking Integration](#vendor-tracking-integration)
-10. [Production Batch Integration](#production-batch-integration)
-11. [Batch Editing Functionality](#batch-editing-functionality)
-12. [Bulk Transfer Operations](#bulk-transfer-operations)
-13. [Enhanced Filtering Capabilities](#enhanced-filtering-capabilities)
-14. [Dependency Analysis](#dependency-analysis)
-15. [Performance Considerations](#performance-considerations)
-16. [Troubleshooting Guide](#troubleshooting-guide)
-17. [Conclusion](#conclusion)
+8. [Report Generation and Filter Preservation](#report-generation-and-filter-preservation)
+9. [Delivery Traceability Integration](#delivery-traceability-integration)
+10. [Vendor Tracking Integration](#vendor-tracking-integration)
+11. [Production Batch Integration](#production-batch-integration)
+12. [Batch Editing Functionality](#batch-editing-functionality)
+13. [Bulk Transfer Operations](#bulk-transfer-operations)
+14. [Enhanced Filtering Capabilities](#enhanced-filtering-capabilities)
+15. [Dependency Analysis](#dependency-analysis)
+16. [Performance Considerations](#performance-considerations)
+17. [Troubleshooting Guide](#troubleshooting-guide)
+18. [Conclusion](#conclusion)
 
 ## Introduction
-This document explains how inventory movement processing works in the system. It focuses on the `InventoryMovement` model, which records every stock transaction, and the `StockMovementService`, which validates, creates, and processes movements such as purchases, production output, material consumption, warehouse transfers, adjustments, deletions, and delivery-related transactions. The system now features enhanced multi-item transaction capabilities with repeater-based UI for bulk item entry, sophisticated production batch integration with automatic material consumption, comprehensive bulk transfer operations, improved filtering capabilities, vendor tracking for purchase transactions, delivery traceability for complete supply chain visibility, and comprehensive batch editing functionality for efficient production batch management.
+This document explains how inventory movement processing works in the system. It focuses on the `InventoryMovement` model, which records every stock transaction, and the `StockMovementService`, which validates, creates, and processes movements such as purchases, production output, material consumption, warehouse transfers, adjustments, deletions, and delivery-related transactions. The system now features enhanced multi-item transaction capabilities with repeater-based UI for bulk item entry, sophisticated production batch integration with automatic material consumption, comprehensive bulk transfer operations, improved filtering capabilities, vendor tracking for purchase transactions, delivery traceability for complete supply chain visibility, comprehensive batch editing functionality for efficient production batch management, and advanced report generation with filter preservation for both PDF and Excel exports.
 
 ## Project Structure
 The inventory movement domain is implemented across:
@@ -71,7 +69,8 @@ The inventory movement domain is implemented across:
 - A service layer that encapsulates business rules, balance updates, complex workflows, and multi-item processing capabilities.
 - Database migrations defining the movement schema and foreign key relationships with proper constraints.
 - Filament resources providing user-facing forms, tables, filters, conditional field visibility, and repeater-based bulk entry interfaces.
-- Feature tests validating movement behavior, delivery traceability, vendor tracking, transfers, production consumption, UI flows, batch editing operations, and multi-item transaction scenarios.
+- Report generation services and controllers for PDF and Excel exports with filter preservation.
+- Feature tests validating movement behavior, delivery traceability, vendor tracking, transfers, production consumption, UI flows, batch editing operations, multi-item transaction scenarios, and report generation with filter preservation.
 
 ```mermaid
 graph TB
@@ -91,6 +90,10 @@ DeliveryService["DeliveryService"] --> Movement
 BatchEditing["Batch Editing Interface"] --> Service
 BatchRequirementService["BatchRequirementService"] --> ProductionBatch
 RepeaterUI["Repeater-Based Multi-Entry UI"] --> Service
+ReportGeneration["Report Generation & Filter Preservation"] --> ListPage["ListInventoryMovements"]
+ListPage --> ReportService["StockTransactionReportService"]
+ReportService --> PdfController["StockTransactionReportPdfController"]
+ReportService --> ExcelController["StockTransactionReportExcelController"]
 ```
 
 **Diagram sources**
@@ -99,16 +102,20 @@ RepeaterUI["Repeater-Based Multi-Entry UI"] --> Service
 - [StockMovementService.php:16-17](file://app/Services/StockMovementService.php#L16-L17)
 - [DeliveryService.php:15-16](file://app/Services/DeliveryService.php#L15-L16)
 - [BatchRequirementService.php:8-14](file://app/Services/BatchRequirementService.php#L8-L14)
+- [ListInventoryMovements.php:14-67](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php#L14-L67)
+- [StockTransactionReportService.php:20-121](file://app/Services/StockTransactionReportService.php#L20-L121)
 
 **Section sources**
 - [InventoryMovement.php:1-234](file://app/Models/InventoryMovement.php#L1-L234)
 - [StockMovementService.php:1-581](file://app/Services/StockMovementService.php#L1-L581)
-- [InventoryMovementResource.php:1-713](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L1-L713)
+- [InventoryMovementResource.php:1-753](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L1-L753)
 - [InventoryBalanceResource.php:1-445](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L1-L445)
+- [ListInventoryMovements.php:1-69](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php#L1-L69)
 
 ## Core Components
 - `InventoryMovement`: Represents a single stock change with type, item, warehouse, quantity, timestamps, references, optional links to production batches, stock opnames, item requests, parent movements, transfer groups, vendors for purchase tracking, and deliveries for outbound traceability. Now includes multi-item type support through `multiItemTypes()` and `supportsMultipleItems()` methods.
 - `StockMovementService`: Encapsulates validation, creation, transfer logic, production output handling, batch operations, reversal, safe deletion, batch editing functionality, and multi-item processing through `recordMany()` method.
+- `StockTransactionReportService`: Builds filtered reports from current table state, preserving all active filters, search terms, and date ranges for both PDF and Excel exports.
 - `DeliveryService`: Manages delivery lifecycle and creates inventory movements with delivery traceability.
 - `InventoryBalance`: Tracks current stock per item and warehouse; updated atomically by the service.
 - `ProductionBatch`: Provides batch context for production output and material warehouse selection.
@@ -129,22 +136,26 @@ Key responsibilities:
 - Provide batch editing functionality for efficient production batch management without changing stock quantities.
 - **Process multiple items in single transactions with automatic aggregation and validation**.
 - **Support repeater-based UI for bulk item entry with dynamic form fields**.
+- **Generate filtered reports that preserve active table filters, search terms, and date ranges**.
 
 **Section sources**
 - [InventoryMovement.php:13-100](file://app/Models/InventoryMovement.php#L13-L100)
 - [StockMovementService.php:16-60](file://app/Services/StockMovementService.php#L16-L60)
+- [StockTransactionReportService.php:20-121](file://app/Services/StockTransactionReportService.php#L20-L121)
 - [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
 - [Vendor.php:11-31](file://app/Models/Vendor.php#L11-L31)
 - [BatchRequirementService.php:8-61](file://app/Services/BatchRequirementService.php#L8-L61)
 
 ## Architecture Overview
-The movement lifecycle flows through the Filament resource into the service, which persists an `InventoryMovement` and updates `InventoryBalance`. Purchase transactions include vendor attribution, while delivery shipments create outbound movements linked to the originating delivery. Production output may create additional child movements for material consumption. Transfers create paired out/in movements grouped by UUID. Bulk transfers handle multiple items efficiently. Deletion reverses deltas and removes related movements. Batch editing allows updating production batch associations without affecting stock quantities. Multi-item transactions process multiple items in a single operation with automatic aggregation and validation.
+The movement lifecycle flows through the Filament resource into the service, which persists an `InventoryMovement` and updates `InventoryBalance`. Purchase transactions include vendor attribution, while delivery shipments create outbound movements linked to the originating delivery. Production output may create additional child movements for material consumption. Transfers create paired out/in movements grouped by UUID. Bulk transfers handle multiple items efficiently. Deletion reverses deltas and removes related movements. Batch editing allows updating production batch associations without affecting stock quantities. Multi-item transactions process multiple items in a single operation with automatic aggregation and validation. Report generation preserves all active table filters, search terms, and date ranges when creating PDF and Excel exports.
 
 ```mermaid
 sequenceDiagram
 participant User as "User"
 participant Resource as "InventoryMovementResource"
 participant EditPage as "EditInventoryMovement"
+participant ListPage as "ListInventoryMovements"
+participant ReportService as "StockTransactionReportService"
 participant DeliveryService as "DeliveryService"
 participant BulkAction as "Bulk Transfer Action"
 participant CreatePage as "CreateInventoryMovement"
@@ -169,6 +180,12 @@ Service->>Movement : Create single movement
 Service->>Balance : Apply delta
 Service-->>CreatePage : Movement instance
 end
+User->>ListPage : Click 'Cetak laporan' or 'Ekspor Excel'
+ListPage->>ReportService : build(reportFilters())
+ReportService->>DB : Query with preserved filters
+ReportService-->>ListPage : Filtered report data
+ListPage->>PDFController : Generate PDF with filters
+ListPage->>ExcelController : Generate Excel with filters
 User->>EditPage : Edit batch association
 EditPage->>Service : updateBatch(movementIds, batchId)
 Service->>Movement : Update production_batch_id only
@@ -186,6 +203,8 @@ Service-->>BulkAction : Results summary
 - [InventoryMovementResource.php:61-285](file://app/Filament/Resources/InventoryMovements/InventoryMovementResource.php#L61-L285)
 - [InventoryBalanceResource.php:230-419](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L230-L419)
 - [StockMovementService.php:23-60](file://app/Services/StockMovementService.php#L23-L60)
+- [ListInventoryMovements.php:14-67](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php#L14-L67)
+- [StockTransactionReportService.php:25-121](file://app/Services/StockTransactionReportService.php#L25-L121)
 - [DeliveryService.php:37-119](file://app/Services/DeliveryService.php#L37-L119)
 - [CreateInventoryMovement.php:22-70](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L22-L70)
 
@@ -498,6 +517,91 @@ Processing flow:
 
 **Section sources**
 - [CreateInventoryMovement.php:22-70](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L22-L70)
+
+## Report Generation and Filter Preservation
+
+### Enhanced List Page Actions
+The inventory movements list page now includes two new header actions that preserve all active table filters, search terms, and date ranges when generating reports:
+
+- **'Cetak laporan' (Print Report)**: Generates a PDF report with all current filters applied.
+- **'Ekspor Excel' (Export Excel)**: Creates an Excel spreadsheet export with identical filtering.
+
+Both actions use URL parameters to maintain filter state across the report generation process.
+
+```mermaid
+flowchart TD
+UserClick["User clicks action button"] --> GetURL["Get report/export URL"]
+GetURL --> ExtractFilters["Extract active table filters"]
+ExtractFilters --> BuildQuery["Build query with preserved filters"]
+BuildQuery --> GenerateReport["Generate PDF or Excel"]
+GenerateReport --> Download["Download filtered report"]
+```
+
+**Diagram sources**
+- [ListInventoryMovements.php:14-67](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php#L14-L67)
+
+### Filter Preservation Mechanism
+The system preserves all active table state when generating reports through a comprehensive filter extraction mechanism:
+
+- **Table Filters**: Division, type, warehouse, item, vendor, and production batch filters.
+- **Date Range Filters**: From and until date range selections.
+- **Search Terms**: Global search text applied to the table.
+- **Filter Mapping**: Converts Filament table filter structure to query parameters.
+
+Filter preservation ensures that reports accurately reflect the currently displayed data in the inventory movements table.
+
+**Section sources**
+- [ListInventoryMovements.php:14-67](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php#L14-L67)
+
+### StockTransactionReportService
+The report service builds filtered reports from the current table state:
+
+- **Query Building**: Constructs Eloquent queries with all active filters.
+- **Data Aggregation**: Calculates summaries by type, warehouse, and totals.
+- **Filter Labeling**: Converts filter IDs to human-readable labels.
+- **Period Calculation**: Determines reporting period from date filters.
+
+The service maintains consistency between what users see in the table and what appears in generated reports.
+
+```mermaid
+flowchart TD
+InputFilters["Input filters from table state"] --> BuildQuery["Build Eloquent query"]
+BuildQuery --> ApplyFilters["Apply all active filters"]
+ApplyFilters --> ExecuteQuery["Execute query with eager loading"]
+ExecuteQuery --> AggregateData["Aggregate by type and warehouse"]
+AggregateData --> BuildLabels["Convert IDs to labels"]
+BuildLabels --> ReturnReport["Return complete report data"]
+```
+
+**Diagram sources**
+- [StockTransactionReportService.php:25-121](file://app/Services/StockTransactionReportService.php#L25-L121)
+
+**Section sources**
+- [StockTransactionReportService.php:25-121](file://app/Services/StockTransactionReportService.php#L25-L121)
+
+### PDF and Excel Controllers
+Dedicated controllers handle report generation with filter preservation:
+
+- **PDF Controller**: Uses DomPDF to generate landscape A4 PDF documents.
+- **Excel Controller**: Streams Excel files with proper MIME types.
+- **Filter Passing**: Both controllers accept the same filter parameters.
+- **User Attribution**: Includes generated_by field with authenticated user name.
+
+Both controllers use the same underlying report service, ensuring consistent filtering logic across formats.
+
+**Section sources**
+- [StockTransactionReportPdfController.php:12-31](file://app/Http/Controllers/StockTransactionReportPdfController.php#L12-L31)
+- [StockTransactionReportExcelController.php:12-36](file://app/Http/Controllers/StockTransactionReportExcelController.php#L12-L36)
+
+### Route Configuration
+Routes are configured in the AdminPanelProvider to support both report endpoints:
+
+- **PDF Route**: `/laporan/transaksi-stok` mapped to `stock-transactions.report`.
+- **Excel Route**: `/laporan/transaksi-stok/excel` mapped to `stock-transactions.excel`.
+- **Filter Parameters**: Both routes accept query parameters for filter preservation.
+
+**Section sources**
+- [AdminPanelProvider.php:84-87](file://app/Providers/Filament/AdminPanelProvider.php#L84-L87)
 
 ## Delivery Traceability Integration
 
@@ -891,6 +995,7 @@ The inventory movements list includes comprehensive filtering options:
 - **Vendor filter for supplier-based tracking**.
 - Production batch filter for batch-specific tracking.
 - Searchable and preloaded dropdowns for performance.
+- **Date range filter for temporal queries**.
 
 ### Stock Card Filtering
 The stock card page provides advanced filtering:
@@ -909,6 +1014,7 @@ Filter --> Vendor["Vendor"]
 Filter --> Delivery["Delivery"]
 Filter --> Batch["Production Batch"]
 Filter --> Status["Stock Status"]
+Filter --> DateRange["Date Range"]
 ```
 
 **Diagram sources**
@@ -922,7 +1028,7 @@ Filter --> Status["Stock Status"]
 - [InventoryBalanceResource.php:82-101](file://app/Filament/Resources/InventoryBalances/InventoryBalanceResource.php#L82-L101)
 
 ## Dependency Analysis
-The service depends on models and uses transactions to ensure consistency. The resource depends on the service for persistence and validation. Tests validate both programmatic and UI-driven flows. The bulk transfer system integrates with the Filament framework for user interaction. Vendor tracking adds another dependency layer for purchase transaction management. Delivery traceability provides outbound shipment tracking capabilities. Batch editing functionality adds dependencies on production batch management and requirement calculation services. Multi-item functionality adds dependencies on repeater-based form processing and item aggregation logic.
+The service depends on models and uses transactions to ensure consistency. The resource depends on the service for persistence and validation. Tests validate both programmatic and UI-driven flows. The bulk transfer system integrates with the Filament framework for user interaction. Vendor tracking adds another dependency layer for purchase transaction management. Delivery traceability provides outbound shipment tracking capabilities. Batch editing functionality adds dependencies on production batch management and requirement calculation services. Multi-item functionality adds dependencies on repeater-based form processing and item aggregation logic. Report generation adds dependencies on filter preservation and report building services.
 
 ```mermaid
 graph LR
@@ -933,6 +1039,9 @@ EditPage["EditInventoryMovement"] --> Service
 BatchEditing["Batch Editing Interface"] --> Service
 CreatePage["CreateInventoryMovement"] --> Service
 MultiItemUI["Multi-Item UI"] --> Service
+ListPage["ListInventoryMovements"] --> ReportService["StockTransactionReportService"]
+ReportService --> PdfController["StockTransactionReportPdfController"]
+ReportService --> ExcelController["StockTransactionReportExcelController"]
 Service --> Movement["InventoryMovement"]
 Service --> Balance["InventoryBalance"]
 Movement --> Item["Item"]
@@ -942,11 +1051,12 @@ Movement --> Vendor["Vendor"]
 Movement --> Batch["ProductionBatch"]
 Movement --> Request["ItemRequest"]
 BatchRequirementService["BatchRequirementService"] --> ProductionBatch
-Tests["StockMovementTest / MassStockTransferTest / DeliveryTest / InventoryMovementBatchEditTest"] --> Service
+Tests["StockMovementTest / MassStockTransferTest / DeliveryTest / InventoryMovementBatchEditTest / StockTransactionReportTest"] --> Service
 Tests --> Resource
 Tests --> BulkResource
 Tests --> EditPage
 Tests --> CreatePage
+Tests --> ListPage
 ```
 
 **Diagram sources**
@@ -956,6 +1066,8 @@ Tests --> CreatePage
 - [DeliveryService.php:15-16](file://app/Services/DeliveryService.php#L15-L16)
 - [EditInventoryMovement.php:16-104](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L16-L104)
 - [CreateInventoryMovement.php:14-157](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L14-L157)
+- [ListInventoryMovements.php:14-67](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php#L14-L67)
+- [StockTransactionReportService.php:20-121](file://app/Services/StockTransactionReportService.php#L20-L121)
 - [BatchRequirementService.php:8-14](file://app/Services/BatchRequirementService.php#L8-L14)
 
 **Section sources**
@@ -965,6 +1077,8 @@ Tests --> CreatePage
 - [DeliveryService.php:15-166](file://app/Services/DeliveryService.php#L15-L166)
 - [EditInventoryMovement.php:16-104](file://app/Filament/Resources/InventoryMovements/Pages/EditInventoryMovement.php#L16-L104)
 - [CreateInventoryMovement.php:14-157](file://app/Filament/Resources/InventoryMovements/Pages/CreateInventoryMovement.php#L14-L157)
+- [ListInventoryMovements.php:14-67](file://app/Filament/Resources/InventoryMovements/Pages/ListInventoryMovements.php#L14-L67)
+- [StockTransactionReportService.php:20-121](file://app/Services/StockTransactionReportService.php#L20-L121)
 - [BatchRequirementService.php:8-61](file://app/Services/BatchRequirementService.php#L8-L61)
 
 ## Performance Considerations
@@ -980,6 +1094,8 @@ Tests --> CreatePage
 - **Requirement Calculations**: Batch requirement calculations are optimized with transaction safety and selective updates.
 - **Multi-Item Processing**: Item aggregation and validation occur in memory before database operations to minimize round trips.
 - **Form Rendering**: Repeater fields use lazy loading for item selection to improve form performance.
+- **Report Generation**: Filter preservation uses efficient query building with eager loading to minimize database calls.
+- **Filter Caching**: Table filters are cached in session state to avoid repeated filter extraction.
 
 Recommendations:
 - Keep movement queries scoped by item, warehouse, and date ranges for optimal performance.
@@ -992,6 +1108,8 @@ Recommendations:
 - Leverage batch requirement service for automated material planning and BOM management.
 - Use multi-item transactions for bulk purchase and adjustment operations to reduce form submissions.
 - Optimize repeater field usage for large item lists to maintain responsive UI performance.
+- **Use report generation with preserved filters for accurate data export without manual re-filtering**.
+- **Optimize report queries with appropriate indexing for large datasets**.
 
 ## Troubleshooting Guide
 Common issues and resolutions:
@@ -1046,6 +1164,15 @@ Common issues and resolutions:
 - **Item aggregation problems**:
   - Cause: Duplicate item rows causing unexpected quantity sums.
   - Resolution: Review item entries and understand that duplicates are automatically merged.
+- **Report generation issues**:
+  - Cause: Filter preservation not working correctly or empty reports.
+  - Resolution: Verify table filters are active and check query parameter passing.
+- **Filter preservation problems**:
+  - Cause: Filters not being extracted from table state or URL parameters not passed correctly.
+  - Resolution: Check table filter structure and verify route parameter mapping.
+- **PDF/Excel export failures**:
+  - Cause: Missing filter parameters or service initialization errors.
+  - Resolution: Verify controller receives all required filter parameters and service is properly injected.
 
 Evidence from tests:
 - Outgoing movement rejection when stock is insufficient.
@@ -1068,6 +1195,11 @@ Evidence from tests:
 - **Multiple item outgoing transaction is rolled back when one item lacks stock**.
 - **Purchase transaction can be created with a vendor**.
 - **Stock movement service preserves the purchase vendor**.
+- **Report URLs preserve division, warehouse, and date range filters**.
+- **Excel export URLs contain the same filter parameters as PDF reports**.
+- **Report documents render only filtered content**.
+- **Excel reports match PDF sections and filters**.
+- **Authenticated users can download both PDF and Excel reports**.
 
 **Section sources**
 - [StockMovementService.php:321-344](file://app/Services/StockMovementService.php#L321-L344)
@@ -1082,7 +1214,9 @@ Evidence from tests:
 - [DeliveryTest.php:78-85](file://tests/Feature/DeliveryTest.php#L78-L85)
 - [InventoryMovementBatchEditTest.php:26-179](file://tests/Feature/InventoryMovementBatchEditTest.php#L26-L179)
 - [StockMovementTest.php:185-236](file://tests/Feature/StockMovementTest.php#L185-L236)
-- [StockMovementTest.php:238-271](file://tests/Feature/StockMovementTest.php#L238-L271)
+- [StockMovementTest.php:238-271](file://tests/Feature/StockMovementTest.php#L238-271)
+- [StockTransactionReportTest.php:160-180](file://tests/Feature/StockTransactionReportTest.php#L160-L180)
+- [StockTransactionReportTest.php:182-227](file://tests/Feature/StockTransactionReportTest.php#L182-L227)
 
 ## Conclusion
-The inventory movement system centers on a robust `InventoryMovement` model and a comprehensive `StockMovementService`. Recent enhancements include sophisticated multi-item transaction capabilities with repeater-based UI for bulk item entry, enhanced production batch integration with automatic material consumption and external API support, comprehensive bulk transfer operations for efficient multi-item warehouse management, improved filtering capabilities for better data exploration, comprehensive vendor tracking for purchase transactions, delivery traceability for complete outbound shipment tracking, and comprehensive batch editing functionality for efficient production batch management. The multi-item transaction system provides both model-level type validation through `multiItemTypes()` and `supportsMultipleItems()` methods and service-level processing through `recordMany()` method, enabling efficient bulk operations while maintaining data integrity. The batch editing functionality provides both individual record editing pages and bulk editing interfaces that allow updating production batch associations without affecting stock quantities, while the batch requirement service automates material planning and BOM management. The delivery traceability feature provides end-to-end visibility from delivery documents to inventory movements with foreign key relationships and null-on-delete behavior that preserves audit trails. The vendor tracking feature provides complete supply chain traceability with foreign key relationships, restrictive delete behavior, and conditional form visibility. The system enforces strict validation, supports complex workflows like production output with automatic material consumption and delivery shipping with automatic movement creation, and ensures data integrity through transactions and locking. The Filament integration offers intuitive forms, tables, and bulk actions with sophisticated repeater-based interfaces for multi-item entry, while feature tests confirm correctness across single and batch operations, including the new multi-item transaction functionality and batch editing capabilities. With clear audit fields, indexed queries, enhanced user interfaces, vendor attribution capabilities, delivery traceability, comprehensive batch management features, and multi-item transaction support, the system provides reliable tracking, reporting, and operational capabilities for all stock transactions throughout the complete supply chain.
+The inventory movement system centers on a robust `InventoryMovement` model and a comprehensive `StockMovementService`. Recent enhancements include sophisticated multi-item transaction capabilities with repeater-based UI for bulk item entry, enhanced production batch integration with automatic material consumption and external API support, comprehensive bulk transfer operations for efficient multi-item warehouse management, improved filtering capabilities for better data exploration, comprehensive vendor tracking for purchase transactions, delivery traceability for complete outbound shipment tracking, comprehensive batch editing functionality for efficient production batch management, and advanced report generation with filter preservation for both PDF and Excel exports. The multi-item transaction system provides both model-level type validation through `multiItemTypes()` and `supportsMultipleItems()` methods and service-level processing through `recordMany()` method, enabling efficient bulk operations while maintaining data integrity. The batch editing functionality provides both individual record editing pages and bulk editing interfaces that allow updating production batch associations without affecting stock quantities, while the batch requirement service automates material planning and BOM management. The delivery traceability feature provides end-to-end visibility from delivery documents to inventory movements with foreign key relationships and null-on-delete behavior that preserves audit trails. The vendor tracking feature provides complete supply chain traceability with foreign key relationships, restrictive delete behavior, and conditional form visibility. The report generation system preserves all active table filters, search terms, and date ranges when generating PDF and Excel exports, ensuring that reports accurately reflect the currently displayed data. The system enforces strict validation, supports complex workflows like production output with automatic material consumption and delivery shipping with automatic movement creation, and ensures data integrity through transactions and locking. The Filament integration offers intuitive forms, tables, and bulk actions with sophisticated repeater-based interfaces for multi-item entry, while feature tests confirm correctness across single and batch operations, including the new multi-item transaction functionality, batch editing capabilities, and report generation with filter preservation. With clear audit fields, indexed queries, enhanced user interfaces, vendor attribution capabilities, delivery traceability, comprehensive batch management features, multi-item transaction support, and advanced report generation with filter preservation, the system provides reliable tracking, reporting, and operational capabilities for all stock transactions throughout the complete supply chain.

@@ -23,12 +23,13 @@ class ProductionOutputSummaryTest extends TestCase
         $this->actingAs(User::factory()->create());
     }
 
-    public function test_lists_only_production_output_movements_with_their_division(): void
+    public function test_lists_only_production_output_movements_with_their_producing_division(): void
     {
-        $division = Division::factory()->create(['name' => 'Divisi A']);
-        $item = Item::factory()->withDivision($division)->create();
+        $producer = Division::factory()->create(['name' => 'Divisi Pre Assembly']);
+        $owner = Division::factory()->create(['name' => 'Divisi Assembly']);
+        $item = Item::factory()->withDivision($owner)->create();
 
-        $output = $this->movement(InventoryMovement::TYPE_IN_PRODUCTION, $item, 5);
+        $output = $this->movement(InventoryMovement::TYPE_IN_PRODUCTION, $item, 5, divisionId: $producer->getKey());
         $consumption = $this->movement(InventoryMovement::TYPE_OUT_PRODUCTION, $item, 10);
         $purchase = $this->movement(InventoryMovement::TYPE_IN_PURCHASE, $item, 7);
 
@@ -36,7 +37,8 @@ class ProductionOutputSummaryTest extends TestCase
             ->assertOk()
             ->assertCanSeeTableRecords([$output])
             ->assertCanNotSeeTableRecords([$consumption, $purchase])
-            ->assertTableColumnStateSet('item.division.name', 'Divisi A', $output)
+            ->assertTableColumnStateSet('division.name', 'Divisi Pre Assembly', $output)
+            ->assertTableColumnStateSet('item.division.name', 'Divisi Assembly', $output)
             ->assertTableColumnStateSet('quantity', '5.000', $output);
     }
 
@@ -47,13 +49,15 @@ class ProductionOutputSummaryTest extends TestCase
 
         $matching = $this->movement(
             InventoryMovement::TYPE_IN_PRODUCTION,
-            Item::factory()->withDivision($division)->create(),
+            Item::factory()->withDivision($otherDivision)->create(),
             5,
+            divisionId: $division->getKey(),
         );
         $nonMatching = $this->movement(
             InventoryMovement::TYPE_IN_PRODUCTION,
-            Item::factory()->withDivision($otherDivision)->create(),
+            Item::factory()->withDivision($division)->create(),
             3,
+            divisionId: $otherDivision->getKey(),
         );
         $withoutDivision = $this->movement(
             InventoryMovement::TYPE_IN_PRODUCTION,
@@ -88,12 +92,11 @@ class ProductionOutputSummaryTest extends TestCase
         $division = Division::factory()->create(['name' => 'Divisi A']);
         $otherDivision = Division::factory()->create(['name' => 'Divisi B']);
 
-        $item = Item::factory()->withDivision($division)->create();
-        $otherItem = Item::factory()->withDivision($otherDivision)->create();
+        $item = Item::factory()->create();
 
-        $this->movement(InventoryMovement::TYPE_IN_PRODUCTION, $item, 4);
-        $this->movement(InventoryMovement::TYPE_IN_PRODUCTION, $item, 6);
-        $this->movement(InventoryMovement::TYPE_IN_PRODUCTION, $otherItem, 3);
+        $this->movement(InventoryMovement::TYPE_IN_PRODUCTION, $item, 4, divisionId: $division->getKey());
+        $this->movement(InventoryMovement::TYPE_IN_PRODUCTION, $item, 6, divisionId: $division->getKey());
+        $this->movement(InventoryMovement::TYPE_IN_PRODUCTION, Item::factory()->create(), 3, divisionId: $otherDivision->getKey());
         $this->movement(InventoryMovement::TYPE_IN_PRODUCTION, Item::factory()->create(), 2);
         $this->movement(InventoryMovement::TYPE_OUT_PRODUCTION, $item, 100);
 
@@ -117,13 +120,15 @@ class ProductionOutputSummaryTest extends TestCase
 
         $this->movement(
             InventoryMovement::TYPE_IN_PRODUCTION,
-            Item::factory()->withDivision($division)->create(),
+            Item::factory()->create(),
             4,
+            divisionId: $division->getKey(),
         );
         $this->movement(
             InventoryMovement::TYPE_IN_PRODUCTION,
-            Item::factory()->withDivision($otherDivision)->create(),
+            Item::factory()->create(),
             9,
+            divisionId: $otherDivision->getKey(),
         );
 
         $summaries = collect(Livewire::test(ProductionOutputSummary::class)
@@ -141,11 +146,13 @@ class ProductionOutputSummaryTest extends TestCase
         Item $item,
         float $quantity,
         ?string $occurredAt = null,
+        ?int $divisionId = null,
     ): InventoryMovement {
         return InventoryMovement::factory()->create([
             'type' => $type,
             'item_id' => $item->getKey(),
             'warehouse_id' => Warehouse::factory()->create()->getKey(),
+            'division_id' => $divisionId,
             'quantity' => $quantity,
             'occurred_at' => filled($occurredAt) ? $occurredAt : now(),
         ]);

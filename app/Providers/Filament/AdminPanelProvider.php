@@ -8,6 +8,7 @@ use App\Filament\Pages\Profile;
 use App\Filament\Widgets\DashboardStatsOverview;
 use App\Filament\Widgets\OutOfStockItemsTable;
 use App\Filament\Widgets\RecentMovementsTable;
+use App\Filament\Widgets\StockFlowChart;
 use App\Http\Controllers\DeliveryPdfController;
 use App\Http\Controllers\ProductionOutputReportExcelController;
 use App\Http\Controllers\ProductionOutputReportPdfController;
@@ -94,6 +95,7 @@ class AdminPanelProvider extends PanelProvider
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
                 DashboardStatsOverview::class,
+                StockFlowChart::class,
                 RecentMovementsTable::class,
                 OutOfStockItemsTable::class,
             ])

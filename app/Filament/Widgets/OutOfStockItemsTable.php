@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Filament\Resources\InventoryBalances\InventoryBalanceResource;
 use App\Models\InventoryBalance;
 use Filament\Actions\Action;
+use Filament\Support\Enums\FontFamily;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class OutOfStockItemsTable extends TableWidget
 {
-    protected static ?int $sort = 2;
+    protected static ?int $sort = 3;
 
     protected int|string|array $columnSpan = 'full';
 
@@ -35,7 +36,8 @@ class OutOfStockItemsTable extends TableWidget
             )
             ->columns([
                 TextColumn::make('item.item_code')
-                    ->label('Kode'),
+                    ->label('Kode')
+                    ->fontFamily(FontFamily::Mono),
                 TextColumn::make('item.item_name')
                     ->label('Barang')
                     ->wrap(),
@@ -43,10 +45,12 @@ class OutOfStockItemsTable extends TableWidget
                     ->label('Gudang'),
                 TextColumn::make('quantity_on_hand')
                     ->label('Stok')
-                    ->numeric(maxDecimalPlaces: 3),
+                    ->numeric(maxDecimalPlaces: 3)
+                    ->alignEnd(),
                 TextColumn::make('minimum_quantity')
                     ->label('Stok minimum')
-                    ->numeric(maxDecimalPlaces: 3),
+                    ->numeric(maxDecimalPlaces: 3)
+                    ->alignEnd(),
                 InventoryBalanceResource::stockStatusColumn(),
             ])
             ->headerActions([

@@ -250,7 +250,7 @@
 
                 <div class="production-report-meta">
                     <div class="production-report-meta-item">
-                        <span class="production-report-label">Divisi</span>
+                        <span class="production-report-label">Dibuat oleh</span>
                         <span class="production-report-value">{{ $filters['division'] ?? 'Semua divisi' }}</span>
                     </div>
                     <div class="production-report-meta-item">
@@ -343,7 +343,7 @@
                                 <tr>
                                     <th style="width: 4%">No</th>
                                     <th style="width: 11%">Waktu</th>
-                                    <th style="width: 10%">Divisi</th>
+                                    <th style="width: 10%">Dibuat oleh</th>
                                     <th style="width: 10%">Batch</th>
                                     <th style="width: 10.5%">Kode</th>
                                     <th style="width: 23.5%">Barang</th>
@@ -357,7 +357,7 @@
                                     <tr>
                                         <td class="is-muted">{{ $index + 1 }}.</td>
                                         <td>{{ $movement->occurred_at?->locale('id')->translatedFormat('d M Y H:i') ?? '—' }}</td>
-                                        <td>{{ $movement->item?->division?->name ?? '—' }}</td>
+                                        <td>{{ $movement->division?->name ?? '—' }}</td>
                                         <td>{{ $movement->productionBatch?->batch_code ?? '—' }}</td>
                                         <td class="is-bold">{{ $movement->item?->item_code ?? '—' }}</td>
                                         <td>{{ $movement->item?->item_name ?? '—' }}</td>

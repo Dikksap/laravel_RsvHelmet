@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Widgets\DashboardStatsOverview;
 use App\Filament\Widgets\OutOfStockItemsTable;
 use App\Filament\Widgets\RecentMovementsTable;
+use App\Filament\Widgets\StockFlowChart;
 use App\Models\InventoryBalance;
 use App\Models\InventoryMovement;
 use App\Models\Item;
@@ -31,6 +32,7 @@ class DashboardTest extends TestCase
     {
         $this->get('/admin')
             ->assertOk()
+            ->assertSee('fi-page-dashboard', false)
             ->assertSee('Dasbor')
             ->assertDontSee('Progres batch produksi')
             ->assertDontSee('Laporan realisasi')
@@ -78,6 +80,51 @@ class DashboardTest extends TestCase
 
         Livewire::test(OutOfStockItemsTable::class)
             ->assertSee('Item habis');
+    }
+
+    public function test_dashboard_renders_stock_flow_chart(): void
+    {
+        Livewire::test(StockFlowChart::class)
+            ->assertSee('Arus stok 14 hari')
+            ->assertSee('Masuk')
+            ->assertSee('Keluar');
+    }
+
+    public function test_stock_flow_chart_sums_incoming_and_outgoing_quantities_per_day(): void
+    {
+        $item = Item::factory()->create();
+        $warehouse = Warehouse::factory()->create();
+
+        $movement = fn (string $type, float $quantity, mixed $occurredAt): InventoryMovement => InventoryMovement::factory()->create([
+            'item_id' => $item->getKey(),
+            'warehouse_id' => $warehouse->getKey(),
+            'type' => $type,
+            'quantity' => $quantity,
+            'occurred_at' => $occurredAt,
+        ]);
+
+        $movement(InventoryMovement::TYPE_IN_PURCHASE, 2.5, now());
+        $movement(InventoryMovement::TYPE_IN_PRODUCTION, 1.5, now());
+        $movement(InventoryMovement::TYPE_OUT_DELIVERY, 4, now());
+        $movement(InventoryMovement::TYPE_OUT_DELIVERY, 9, now()->subDays(20));
+
+        $chart = new class extends StockFlowChart
+        {
+            /**
+             * @return array<string, mixed>
+             */
+            public function chartData(): array
+            {
+                return $this->getData();
+            }
+        };
+
+        $data = $chart->chartData();
+
+        $this->assertCount(14, $data['labels']);
+        $this->assertEqualsWithDelta(4.0, $data['datasets'][0]['data'][13], 0.001);
+        $this->assertEqualsWithDelta(4.0, $data['datasets'][1]['data'][13], 0.001);
+        $this->assertEqualsWithDelta(0.0, $data['datasets'][1]['data'][12], 0.001);
     }
 
     public function test_recent_movements_widget_lists_newest_first_and_limits_rows(): void

@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Filament\Resources\InventoryMovements\InventoryMovementResource;
 use App\Models\InventoryMovement;
 use Filament\Actions\Action;
+use Filament\Support\Enums\FontFamily;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -12,7 +13,7 @@ use Illuminate\Support\Number;
 
 class RecentMovementsTable extends TableWidget
 {
-    protected static ?int $sort = 1;
+    protected static ?int $sort = 2;
 
     protected int|string|array $columnSpan = 'full';
 
@@ -41,7 +42,8 @@ class RecentMovementsTable extends TableWidget
                         default => 'danger',
                     }),
                 TextColumn::make('item.item_code')
-                    ->label('Kode'),
+                    ->label('Kode')
+                    ->fontFamily(FontFamily::Mono),
                 TextColumn::make('item.item_name')
                     ->label('Barang')
                     ->wrap(),
@@ -52,15 +54,18 @@ class RecentMovementsTable extends TableWidget
                     ->state(fn (InventoryMovement $record): ?string => $record->isIncoming()
                         ? Number::format((float) $record->quantity, maxPrecision: 3, locale: app()->getLocale())
                         : null)
-                    ->color('success'),
+                    ->color('success')
+                    ->alignEnd(),
                 TextColumn::make('quantity_out')
                     ->label('Keluar')
                     ->state(fn (InventoryMovement $record): ?string => $record->isIncoming()
                         ? null
                         : Number::format((float) $record->quantity, maxPrecision: 3, locale: app()->getLocale()))
-                    ->color('danger'),
+                    ->color('danger')
+                    ->alignEnd(),
                 TextColumn::make('productionBatch.batch_code')
                     ->label('Batch')
+                    ->fontFamily(FontFamily::Mono)
                     ->placeholder('—')
                     ->toggleable(),
             ])

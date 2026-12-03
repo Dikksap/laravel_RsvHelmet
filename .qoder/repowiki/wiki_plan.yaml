@@ -17,6 +17,14 @@ repowiki:
         per-division production-output listing as a production reporting surface over
         inventory movements, not as a new ledger.
       author: qoder
+    - text: >-
+        Daftar Hasil Produksi (ProductionOutputSummary) shows the producing division as
+        "Dibuat oleh": the in_production inventory movement stores the division chosen on
+        the form in inventory_movements.division_id (nullable FK to divisions), while
+        item.division_id is only the item owner division ("Divisi Barang"). The table
+        column, SelectFilter::make('division_id'), per-division summaries, PDF report and
+        Excel export all use the movement division, not item.division.
+      author: qoder
   documents: []
 
 knowledgecard:
@@ -27,14 +35,19 @@ knowledgecard:
         created through ProductionOutputService::record(); the service resolves warehouse
         and batch per division with ProductionOutputService::effectiveSetting(), which
         merges the division row of production_settings with the default row
-        (division_id = null). The inventory_movements table has no division_id column, so a
-        division is reached through item.division_id / item.division.name.
+        (division_id = null). ProductionOutputService::record() also stores the selected
+        division in inventory_movements.division_id; that column identifies who produced
+        the output ("Dibuat oleh"), while item.division_id identifies who owns the item.
       author: qoder
     - text: >-
-        Any per-division listing (production output, stock, movements) must follow the
-        existing division convention: TextColumn::make('item.division.name')->label('Divisi')
-        plus SelectFilter::make('division_id') with a whereHas('item', ...) closure query and
-        options from Division::orderBy('name'), never ->relationship(). Domain queries live in
-        app/Services; pages in app/Filament/Pages only render the table (HasTable +
-        InteractsWithTable, blade view under resources/views/filament/pages).
+        Any per-division listing (stock, movements) must follow the existing division
+        convention: TextColumn::make('item.division.name')->label('Divisi') plus
+        SelectFilter::make('division_id') with a whereHas('item', ...) closure query and
+        options from Division::orderBy('name'), never ->relationship(). Production output
+        is the exception: it uses the movement-level division_id
+        (TextColumn::make('division.name')->label('Dibuat oleh') and a plain
+        where('division_id', ...) filter) because the producing division can differ from
+        the item owner division. Domain queries live in app/Services; pages in
+        app/Filament/Pages only render the table (HasTable + InteractsWithTable, blade view
+        under resources/views/filament/pages).
       author: qoder

@@ -57,15 +57,13 @@ class ProductionOutputForm extends Component
     }
 
     /**
-     * Barang hasil produksi selalu milik satu divisi, jadi mengganti divisi
-     * membuang baris yang sudah terisi agar tidak tercampur antar divisi.
+     * Divisi hanya menentukan gudang material, gudang hasil, dan batch dari
+     * Pengaturan Produksi, bukan daftar barang. Baris yang sudah diisi tetap
+     * dipertahankan; hanya ringkasan pengaturan yang ikut berubah.
      */
     public function updatedDivisionId(): void
     {
-        $this->lines = [];
         $this->resolvedDivisionName = null;
-
-        $this->addLine();
 
         $this->resetValidation();
     }
@@ -134,6 +132,10 @@ class ProductionOutputForm extends Component
                     }
 
                     $seen[$itemId] = true;
+
+                    if ($this->divisionId() === null) {
+                        continue;
+                    }
 
                     $missing = $this->missingSettingLabels(
                         $this->divisionId(),
@@ -237,7 +239,7 @@ class ProductionOutputForm extends Component
 
     public function render(): View
     {
-        $items = $this->recordableItems();
+        $items = $this->selectedItems();
 
         $searchResults = [];
 
@@ -285,38 +287,43 @@ class ProductionOutputForm extends Component
     }
 
     /**
+     * Barang yang sedang dipilih pada baris form, dipakai untuk ringkasan baris.
+     *
      * @return Collection<int, Item>
      */
-    private function recordableItems(): Collection
+    private function selectedItems(): Collection
     {
-        if ($this->divisionId() === null) {
+        $itemIds = collect($this->lines)
+            ->pluck('item_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($itemIds === []) {
             return new Collection;
         }
 
-        return app(ProductionOutputService::class)
-            ->itemsWithCompositionQuery()
-            ->where('items.is_active', true)
-            ->where('items.division_id', $this->divisionId())
+        return Item::query()
+            ->whereKey($itemIds)
             ->with(['baseUom:id,code', 'division:id,name'])
-            ->orderBy('item_name')
             ->get();
     }
 
     /**
+     * Barang hasil produksi tidak dibatasi divisi: item milik divisi lain bisa
+     * diproduksi oleh divisi yang dipilih (mis. semi material untuk Assembly
+     * dibuat oleh Pre Assembly).
+     *
      * @return Collection<int, Item>
      */
     private function searchItems(string $term): Collection
     {
-        if ($this->divisionId() === null) {
-            return new Collection;
-        }
-
         $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($term));
 
         return app(ProductionOutputService::class)
             ->itemsWithCompositionQuery()
             ->where('items.is_active', true)
-            ->where('items.division_id', $this->divisionId())
             ->with(['baseUom:id,code', 'division:id,name'])
             ->where(function (Builder $query) use ($escaped): void {
                 $query->where('item_name', 'like', "%{$escaped}%")
@@ -330,12 +337,6 @@ class ProductionOutputForm extends Component
     private function recordableItemRule(): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail): void {
-            if ($this->divisionId() === null) {
-                $fail('Pilih divisi terlebih dahulu.');
-
-                return;
-            }
-
             if (blank($value)) {
                 $fail('Barang wajib dipilih.');
 
@@ -345,12 +346,11 @@ class ProductionOutputForm extends Component
             $exists = app(ProductionOutputService::class)
                 ->itemsWithCompositionQuery()
                 ->where('items.is_active', true)
-                ->where('items.division_id', $this->divisionId())
                 ->whereKey($value)
                 ->exists();
 
             if (! $exists) {
-                $fail('Barang tidak tersedia pada divisi terpilih. Hanya barang aktif milik divisi ini yang memiliki komposisi aktif.');
+                $fail('Barang tidak tersedia. Hanya barang aktif yang memiliki komposisi aktif yang bisa dicatat.');
             }
         };
     }

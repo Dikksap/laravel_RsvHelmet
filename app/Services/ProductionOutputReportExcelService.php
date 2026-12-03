@@ -153,7 +153,7 @@ class ProductionOutputReportExcelService
             Row::fromValues(['LAPORAN HASIL PRODUKSI'], $this->titleStyle),
             Row::fromValues(['Periode '.$report['period']], $this->mutedStyle),
             Row::fromValues(),
-            $this->metaRow('Divisi', $filters['division'] ?? 'Semua divisi'),
+            $this->metaRow('Dibuat oleh', $filters['division'] ?? 'Semua divisi'),
             $this->metaRow('Batch produksi', $filters['batch'] ?? 'Semua batch'),
             $this->metaRow('Gudang hasil', $filters['warehouse'] ?? 'Semua gudang'),
             $this->metaRow('Jumlah catatan', $report['movement_count'], $this->countBoldStyle),
@@ -252,7 +252,7 @@ class ProductionOutputReportExcelService
             $this->headerRow([
                 'No',
                 'Waktu',
-                'Divisi',
+                'Dibuat oleh',
                 'Batch',
                 'Kode',
                 'Barang',
@@ -267,7 +267,7 @@ class ProductionOutputReportExcelService
             $rows[] = new Row([
                 Cell::fromValue($index + 1, $this->countStyle),
                 Cell::fromValue($movement->occurred_at ? Carbon::parse($movement->occurred_at) : null, $this->dateStyle),
-                Cell::fromValue($movement->item?->division?->name ?? '—'),
+                Cell::fromValue($movement->division?->name ?? '—'),
                 Cell::fromValue($movement->productionBatch?->batch_code ?? '—'),
                 Cell::fromValue($movement->item?->item_code ?? '—', $this->boldStyle),
                 Cell::fromValue($movement->item?->item_name ?? '—', $this->wrapStyle),

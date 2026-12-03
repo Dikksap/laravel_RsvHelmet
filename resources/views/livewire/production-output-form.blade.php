@@ -157,7 +157,7 @@
                         </div>
                     </div>
                     <p class="mt-1 text-[11px] text-slate-500">
-                        Menentukan gudang material, gudang hasil, dan batch dari Pengaturan Produksi. Daftar barang mengikuti divisi ini.
+                        Menentukan gudang material, gudang hasil, dan batch dari Pengaturan Produksi. Daftar barang tidak dibatasi divisi.
                     </p>
                     @error('division_id')
                         <p class="mt-1 text-[11px] font-medium text-red-600">{{ $message }}</p>
@@ -198,7 +198,7 @@
                 @if (blank($division_id))
                     <div class="rounded-lg border border-dashed border-slate-300 bg-slate-50/60 px-3 py-6 text-center">
                         <p class="text-xs font-semibold text-slate-700">Pilih divisi terlebih dahulu</p>
-                        <p class="mt-0.5 text-[11px] text-slate-500">Daftar barang hasil produksi mengikuti divisi yang dipilih.</p>
+                        <p class="mt-0.5 text-[11px] text-slate-500">Pilih divisi agar gudang material, gudang hasil, dan batch dari Pengaturan Produksi bisa dimuat.</p>
                     </div>
                 @else
                     <div class="space-y-3">

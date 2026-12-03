@@ -32,7 +32,7 @@ class ProductionOutputFormTest extends TestCase
             ->assertSee('Pilih divisi terlebih dahulu');
     }
 
-    public function test_records_multiple_items_of_the_selected_division(): void
+    public function test_records_multiple_items_using_division_production_settings(): void
     {
         [$division, $productA, $material, $materialWarehouse, $outputWarehouse, $batch] = $this->fixture('Divisi A');
         $productB = $this->productFor($division, $material);
@@ -61,6 +61,7 @@ class ProductionOutputFormTest extends TestCase
         $outputA = $outputs->firstWhere('item_id', $productA->getKey());
 
         $this->assertSame($outputWarehouse->getKey(), $outputA->warehouse_id);
+        $this->assertSame($division->getKey(), $outputA->division_id);
         $this->assertSame($batch->getKey(), $outputA->production_batch_id);
         $this->assertSame("PRODUKSI-{$batch->batch_code}", $outputA->reference);
         $this->assertStringContainsString('Budi Santoso', (string) $outputA->note);
@@ -231,58 +232,86 @@ class ProductionOutputFormTest extends TestCase
                 ['key' => 1, 'item_id' => $product->getKey(), 'item_query' => '', 'quantity' => '1', 'consume_materials' => true],
             ])
             ->call('submit')
-            ->assertHasErrors(['division_id', 'lines.0.item_id'])
+            ->assertHasErrors(['division_id'])
             ->assertSee('Divisi wajib dipilih.');
 
         $this->assertSame(0, InventoryMovement::query()->count());
     }
 
-    public function test_items_of_another_division_are_rejected(): void
+    public function test_item_of_another_division_uses_the_selected_division_settings(): void
     {
-        [$divisionA] = $this->fixture('Divisi A');
-        [, $productB] = $this->fixture('Divisi B');
+        [$division, , $material, $materialWarehouse, $outputWarehouse, $batch] = $this->fixture('Divisi Pre Assembly');
+        $otherDivision = Division::factory()->create(['name' => 'Divisi Assembly']);
+
+        $semiMaterial = Item::factory()->withDivision($otherDivision)->create();
+
+        ItemComponent::factory()->create([
+            'parent_item_id' => $semiMaterial->getKey(),
+            'component_item_id' => $material->getKey(),
+            'quantity' => 2,
+            'is_active' => true,
+        ]);
 
         Livewire::test(ProductionOutputForm::class)
             ->set('recorder_name', 'Budi')
-            ->set('division_id', $divisionA->getKey())
+            ->set('division_id', $division->getKey())
             ->set('lines', [
-                ['key' => 1, 'item_id' => $productB->getKey(), 'item_query' => '', 'quantity' => '1', 'consume_materials' => true],
+                ['key' => 1, 'item_id' => $semiMaterial->getKey(), 'item_query' => '', 'quantity' => '3', 'consume_materials' => true],
             ])
             ->call('submit')
-            ->assertHasErrors(['lines.0.item_id']);
+            ->assertHasNoErrors()
+            ->assertSet('submitted', true);
 
-        $this->assertSame(0, InventoryMovement::query()->count());
+        $output = InventoryMovement::query()
+            ->where('type', InventoryMovement::TYPE_IN_PRODUCTION)
+            ->sole();
+
+        $this->assertSame($semiMaterial->getKey(), $output->item_id);
+        $this->assertSame($otherDivision->getKey(), (int) $semiMaterial->division_id);
+        $this->assertSame($division->getKey(), $output->division_id);
+        $this->assertSame($outputWarehouse->getKey(), $output->warehouse_id);
+        $this->assertSame($batch->getKey(), $output->production_batch_id);
+        $this->assertSame("PRODUKSI-{$batch->batch_code}", $output->reference);
+
+        $this->assertEqualsWithDelta(994.0, $this->onHand($material, $materialWarehouse), 0.001);
+        $this->assertEqualsWithDelta(3.0, $this->onHand($semiMaterial, $outputWarehouse), 0.001);
     }
 
-    public function test_changing_division_clears_the_selected_items(): void
+    public function test_changing_division_keeps_lines_and_uses_the_new_settings(): void
     {
-        [$divisionA, $productA] = $this->fixture('Divisi A');
-        [$divisionB] = $this->fixture('Divisi B');
+        [$divisionA, $product] = $this->fixture('Divisi A');
+        [$divisionB, , , , $outputWarehouseB, $batchB] = $this->fixture('Divisi B');
 
-        Livewire::test(ProductionOutputForm::class)
+        $component = Livewire::test(ProductionOutputForm::class)
             ->set('division_id', $divisionA->getKey())
             ->set('lines', [
-                ['key' => 1, 'item_id' => $productA->getKey(), 'item_query' => '', 'quantity' => '4', 'consume_materials' => true],
+                ['key' => 1, 'item_id' => $product->getKey(), 'item_query' => '', 'quantity' => '4', 'consume_materials' => true],
             ])
             ->set('division_id', $divisionB->getKey())
-            ->assertSet('lines.0.item_id', '')
-            ->assertSet('lines.0.quantity', '');
+            ->assertSet('lines.0.item_id', $product->getKey())
+            ->assertSet('lines.0.quantity', '4');
+
+        $preview = $component->viewData('previews')[0];
+
+        $this->assertSame('Divisi B', $preview['division']);
+        $this->assertSame($outputWarehouseB->name, $preview['output_warehouse']);
+        $this->assertSame($batchB->batch_code, $preview['batch']);
     }
 
-    public function test_item_search_is_scoped_to_the_selected_division(): void
+    public function test_item_search_is_not_scoped_to_the_selected_division(): void
     {
         [$divisionA, $productA] = $this->fixture('Divisi A');
         [, $productB] = $this->fixture('Divisi B');
 
         $component = Livewire::test(ProductionOutputForm::class)
             ->set('division_id', $divisionA->getKey())
-            ->set('lines.0.item_query', (string) $productA->item_name);
+            ->set('lines.0.item_query', (string) $productB->item_name);
+
+        $this->assertTrue(collect($component->viewData('searchResults')[0])->contains('id', $productB->getKey()));
+
+        $component->set('lines.0.item_query', (string) $productA->item_name);
 
         $this->assertTrue(collect($component->viewData('searchResults')[0])->contains('id', $productA->getKey()));
-
-        $component->set('lines.0.item_query', (string) $productB->item_name);
-
-        $this->assertTrue(collect($component->viewData('searchResults')[0])->isEmpty());
     }
 
     public function test_recorder_name_and_honeypot_are_validated(): void

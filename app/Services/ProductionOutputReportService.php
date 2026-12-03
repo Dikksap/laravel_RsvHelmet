@@ -26,13 +26,10 @@ class ProductionOutputReportService
 
         return InventoryMovement::query()
             ->where('type', InventoryMovement::TYPE_IN_PRODUCTION)
-            ->with(['item.division', 'item.baseUom', 'warehouse', 'productionBatch'])
+            ->with(['division', 'item.baseUom', 'warehouse', 'productionBatch'])
             ->when(
                 filled($filters['division_id'] ?? null),
-                fn (Builder $query): Builder => $query->whereHas(
-                    'item',
-                    fn (Builder $query): Builder => $query->where('division_id', $filters['division_id']),
-                ),
+                fn (Builder $query): Builder => $query->where('division_id', $filters['division_id']),
             )
             ->when(
                 filled($filters['production_batch_id'] ?? null),
@@ -57,7 +54,7 @@ class ProductionOutputReportService
                         ->whereHas('item', fn (Builder $query): Builder => $query
                             ->where('item_code', 'like', "%{$search}%")
                             ->orWhere('item_name', 'like', "%{$search}%"))
-                        ->orWhereHas('item.division', fn (Builder $query): Builder => $query->where('name', 'like', "%{$search}%"))
+                        ->orWhereHas('division', fn (Builder $query): Builder => $query->where('name', 'like', "%{$search}%"))
                         ->orWhereHas('productionBatch', fn (Builder $query): Builder => $query->where('batch_code', 'like', "%{$search}%"))
                         ->orWhereHas('warehouse', fn (Builder $query): Builder => $query->where('name', 'like', "%{$search}%")),
                 ),
@@ -84,7 +81,7 @@ class ProductionOutputReportService
         $movements = $this->query($filters)->get();
 
         $divisions = $movements
-            ->groupBy(fn (InventoryMovement $movement): string => $movement->item?->division?->name ?? '—')
+            ->groupBy(fn (InventoryMovement $movement): string => $movement->division?->name ?? '—')
             ->map(fn (Collection $rows, string $division): array => [
                 'division' => $division,
                 'quantity' => (float) $rows->sum(fn (InventoryMovement $movement): float => (float) $movement->quantity),

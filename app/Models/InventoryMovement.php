@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'type',
     'item_id',
     'warehouse_id',
+    'division_id',
     'quantity',
     'production_batch_id',
     'stock_opname_id',
@@ -71,6 +72,11 @@ class InventoryMovement extends Model
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    public function division(): BelongsTo
+    {
+        return $this->belongsTo(Division::class);
     }
 
     public function productionBatch(): BelongsTo

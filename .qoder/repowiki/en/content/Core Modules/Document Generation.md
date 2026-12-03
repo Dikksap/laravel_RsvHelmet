@@ -13,6 +13,12 @@
 - [document.blade.php](file://resources/views/item-requests/document.blade.php)
 - [Delivery.php](file://app/Models/Delivery.php)
 - [DeliveryLine.php](file://app/Models/DeliveryLine.php)
+- [StockTransactionReportPdfController.php](file://app/Http/Controllers/StockTransactionReportPdfController.php)
+- [StockTransactionReportExcelController.php](file://app/Http/Controllers/StockTransactionReportExcelController.php)
+- [StockTransactionReportService.php](file://app/Services/StockTransactionReportService.php)
+- [StockTransactionReportExcelService.php](file://app/Services/StockTransactionReportExcelService.php)
+- [stock-transaction-report.blade.php](file://resources/views/pdf/stock-transaction-report.blade.php)
+- [InventoryMovement.php](file://app/Models/InventoryMovement.php)
 - [AdminPanelProvider.php](file://app/Providers/Filament/AdminPanelProvider.php)
 - [web.php](file://routes/web.php)
 - [2026_11_19_000007_create_item_requests_table.php](file://database/migrations/2026_11_19_000007_create_item_requests_table.php)
@@ -22,15 +28,17 @@
 - [ItemRequestFormTest.php](file://tests/Feature/ItemRequestFormTest.php)
 - [ItemRequestPdfTest.php](file://tests/Feature/ItemRequestPdfTest.php)
 - [DeliveryPdfTest.php](file://tests/Feature/DeliveryPdfTest.php)
+- [StockTransactionReportTest.php](file://tests/Feature/StockTransactionReportTest.php)
 </cite>
 
 ## Update Summary
 **Changes Made**
-- Updated document generation templates with new RSV Core System branding integration
-- Added documentation for smart logo selection logic that switches between print-optimized and screen-optimized logos based on output mode
-- Enhanced delivery note template with professional RSV Core System logo integration
-- Updated item request document template with conditional logo rendering for PDF vs preview modes
-- Added comprehensive coverage of brand asset management and logo optimization strategies
+- Added comprehensive documentation for the new Stock Transaction Report system supporting both PDF and Excel formats
+- Documented the dual-format generation architecture using Barryvdh DomPDF for PDFs and OpenSpout for Excel files
+- Added detailed coverage of the StockTransactionReportService and StockTransactionReportExcelService classes
+- Included professional styling and Indonesian locale formatting for all generated reports
+- Enhanced quantity formatting consistency across all document types using centralized `formattedQuantity()` methods
+- Updated dependency analysis to include the new stock transaction report components
 
 ## Table of Contents
 1. [Introduction](#introduction)
@@ -44,26 +52,30 @@
 9. [Conclusion](#conclusion)
 
 ## Introduction
-This document explains the Document Generation module covering two primary PDF generation capabilities: item requests and delivery notes. The system provides comprehensive PDF generation using the Barryvdh DomPDF package with professional Blade templates, supporting:
+This document explains the Document Generation module covering three primary PDF and Excel generation capabilities: item requests, delivery notes, and stock transaction reports. The system provides comprehensive document generation using the Barryvdh DomPDF package for PDFs and OpenSpout for Excel files with professional Blade templates, supporting:
 
 - **Item Request PDFs**: Public-facing item request forms with live preview and signed PDF generation
 - **Delivery Note PDFs**: Professional shipping documents for shipped deliveries with authenticated access
+- **Stock Transaction Reports**: Comprehensive inventory movement reports available in both PDF (A4 landscape) and Excel formats with professional styling
 - **Consistent Quantity Formatting**: Centralized `formattedQuantity()` methods across all models for localized number presentation
 - **Professional Templates**: A4-formatted documents with proper styling, headers, and signature blocks
 - **RSV Core System Branding**: Smart logo selection logic for print-optimized vs screen-optimized versions based on output mode (PDF vs preview)
-- **Security**: Signed URLs for public item requests and authentication for delivery notes
+- **Security**: Signed URLs for public item requests and authentication for delivery notes and stock reports
 
 The system supports:
 - Public item request submission without authentication
 - Live search and selection of master items or manual item names
 - Signed, shareable PDF links for item requests
 - Authenticated delivery note generation for shipped orders
+- Comprehensive stock transaction reporting with multiple filter options (division, type, warehouse, item, vendor, production batch, date range, search)
+- Dual-format export for stock transactions (PDF and Excel)
 - Approval status tracking at both request and line levels
 - **Enhanced quantity formatting with consistent localization support across all display contexts**
 - **Intelligent logo selection for optimal print quality and screen display**
+- **Indonesian locale formatting for dates, numbers, and text throughout all reports**
 
 ## Project Structure
-The feature spans Livewire components, Eloquent models, controllers, Blade views, routes, database migrations, and tests across two main PDF generation systems with integrated RSV Core System branding.
+The feature spans Livewire components, Eloquent models, controllers, services, Blade views, routes, database migrations, and tests across three main document generation systems with integrated RSV Core System branding.
 
 ```mermaid
 graph TB
@@ -85,24 +97,38 @@ AdminAuth --> DeliveryController["DeliveryPdfController"]
 DeliveryController --> DeliveryPdfView["Delivery PDF Template"]
 DeliveryPdfView --> DeliveryDoc["Shared Delivery Document<br/>with RSV Branding"]
 end
+subgraph "Stock Transaction Report System"
+StockAdmin["Stock Admin"] --> StockRoute["Filament Route<br/>/admin/laporan/transaksi-stok"]
+StockRoute --> StockAuth["Authentication Check"]
+StockAuth --> StockPdfController["StockTransactionReportPdfController"]
+StockAuth --> StockExcelController["StockTransactionReportExcelController"]
+StockPdfController --> StockPdfView["Stock PDF Template"]
+StockExcelController --> StockExcelService["StockTransactionReportExcelService"]
+StockPdfView --> StockDoc["Stock PDF Document"]
+StockExcelService --> StockExcelFile["Excel File Output"]
+end
 ItemSharedDoc --> SharedDoc["Shared Document Template"]
 DeliveryDoc --> SharedDoc
+StockDoc --> SharedDoc
 SharedDoc --> BrandAssets["RSV Core System Brand Assets"]
 ```
 
 **Diagram sources**
 - [web.php:11-17](file://routes/web.php#L11-L17)
 - [AdminPanelProvider.php:67-70](file://app/Providers/Filament/AdminPanelProvider.php#L67-L70)
+- [AdminPanelProvider.php:84-86](file://app/Providers/Filament/AdminPanelProvider.php#L84-L86)
 - [ItemRequestForm.php:20-22](file://app/Livewire/ItemRequestForm.php#L20-L22)
 - [DeliveryPdfController.php:11-20](file://app/Http/Controllers/DeliveryPdfController.php#L11-L20)
-- [document.blade.php:4-7](file://resources/views/item-requests/document.blade.php#L4-L7)
+- [StockTransactionReportPdfController.php:12-31](file://app/Http/Controllers/StockTransactionReportPdfController.php#L12-L31)
+- [StockTransactionReportExcelController.php:12-36](file://app/Http/Controllers/StockTransactionReportExcelController.php#L12-L36)
 
 **Section sources**
 - [web.php:11-17](file://routes/web.php#L11-L17)
 - [AdminPanelProvider.php:67-70](file://app/Providers/Filament/AdminPanelProvider.php#L67-L70)
+- [AdminPanelProvider.php:84-86](file://app/Providers/Filament/AdminPanelProvider.php#L84-L86)
 
 ## Core Components
-The document generation system consists of two parallel PDF generation architectures with integrated RSV Core System branding:
+The document generation system consists of three parallel generation architectures with integrated RSV Core System branding:
 
 ### Item Request System
 - **Livewire component** `ItemRequestForm` provides the public form, validation, live search, submission, success state, and PDF link generation
@@ -117,15 +143,23 @@ The document generation system consists of two parallel PDF generation architect
 - **Model** `DeliveryLine` represents individual items in shipments with quantity formatting
 - **Blade templates** provide professional A4-formatted delivery documents with company letterhead, item tables, signature blocks, and RSV Core System branding
 
+### Stock Transaction Report System
+- **Controllers** `StockTransactionReportPdfController` and `StockTransactionReportExcelController` handle dual-format report generation
+- **Service** `StockTransactionReportService` builds comprehensive report data with filtering, summarization, and localization
+- **Service** `StockTransactionReportExcelService` generates professional Excel files with styled sections and formatted quantities
+- **Blade template** `stock-transaction-report.blade.php` provides A4 landscape PDF output with professional styling
+- **Model** `InventoryMovement` represents stock movements with type classification and quantity tracking
+
 Key responsibilities:
 - Input handling and validation: `ItemRequestForm`
-- Data persistence and relationships: `ItemRequest`, `ItemRequestLine`, `Delivery`, `DeliveryLine`
-- **Consistent quantity formatting**: `ItemRequestLine::formattedQuantity()` and `DeliveryLine::formattedQuantity()`
+- Data persistence and relationships: `ItemRequest`, `ItemRequestLine`, `Delivery`, `DeliveryLine`, `InventoryMovement`
+- **Consistent quantity formatting**: `ItemRequestLine::formattedQuantity()`, `DeliveryLine::formattedQuantity()`, and centralized `Number::format()` usage
 - **Smart logo selection**: Conditional rendering of print-optimized vs screen-optimized logos based on output mode
+- **Dual-format generation**: PDF via DomPDF and Excel via OpenSpout for stock transaction reports
 - PDF rendering: Controllers and their respective Blade templates
-- Shared document layouts: Both systems use reusable template patterns with integrated branding
+- Shared document layouts: All systems use reusable template patterns with integrated branding
 
-**Updated** Both document templates now implement intelligent logo selection logic that automatically chooses the appropriate RSV Core System logo variant based on whether the output is for PDF printing or screen preview.
+**Updated** Both existing document templates and the new stock transaction report template implement intelligent logo selection logic that automatically chooses the appropriate RSV Core System logo variant based on whether the output is for PDF printing or screen preview.
 
 **Section sources**
 - [ItemRequestForm.php:20-49](file://app/Livewire/ItemRequestForm.php#L20-L49)
@@ -134,9 +168,14 @@ Key responsibilities:
 - [DeliveryPdfController.php:9-21](file://app/Http/Controllers/DeliveryPdfController.php#L9-L21)
 - [Delivery.php:25-119](file://app/Models/Delivery.php#L25-L119)
 - [DeliveryLine.php:18-47](file://app/Models/DeliveryLine.php#L18-L47)
+- [StockTransactionReportPdfController.php:10-32](file://app/Http/Controllers/StockTransactionReportPdfController.php#L10-L32)
+- [StockTransactionReportExcelController.php:10-37](file://app/Http/Controllers/StockTransactionReportExcelController.php#L10-L37)
+- [StockTransactionReportService.php:20-261](file://app/Services/StockTransactionReportService.php#L20-L261)
+- [StockTransactionReportExcelService.php:19-330](file://app/Services/StockTransactionReportExcelService.php#L19-L330)
+- [InventoryMovement.php:30-233](file://app/Models/InventoryMovement.php#L30-L233)
 
 ## Architecture Overview
-The end-to-end flow connects user interaction with server-side processing and output generation for both item requests and delivery notes, featuring intelligent logo selection for optimal output quality.
+The end-to-end flow connects user interaction with server-side processing and output generation for all three document types, featuring intelligent logo selection and dual-format generation for optimal output quality.
 
 ```mermaid
 sequenceDiagram
@@ -145,8 +184,11 @@ participant WebRoute as "Web Route"
 participant FilamentRoute as "Filament Route"
 participant ItemLivewire as "ItemRequestForm"
 participant DeliveryController as "DeliveryPdfController"
+participant StockPdfController as "StockTransactionReportPdfController"
+participant StockExcelController as "StockTransactionReportExcelController"
 participant DB as "Database"
 participant PDF as "DomPDF"
+participant Excel as "OpenSpout"
 Note over Browser : Item Request Flow
 Browser->>WebRoute : GET /permintaan-barang
 WebRoute->>ItemLivewire : Render form
@@ -166,14 +208,26 @@ DeliveryController->>DB : Load delivery with relations
 DeliveryController->>PDF : Load delivery note template
 PDF->>PDF : Apply RSV Core System branding
 PDF-->>Admin : Streamed delivery note PDF with professional logo
+Note over Browser : Stock Transaction Report Flow
+StockAdmin->>FilamentRoute : GET /admin/laporan/transaksi-stok
+FilamentRoute->>StockPdfController : Build report data
+StockPdfController->>DB : Query movements with filters
+StockPdfController->>PDF : Generate A4 landscape PDF
+PDF-->>StockAdmin : Streamed PDF with professional styling
+StockAdmin->>FilamentRoute : GET /admin/laporan/transaksi-stok/excel
+FilamentRoute->>StockExcelController : Build report data
+StockExcelController->>Excel : Generate styled Excel file
+Excel-->>StockAdmin : Streamed .xlsx with formatted data
 ```
 
 **Diagram sources**
 - [web.php:11-17](file://routes/web.php#L11-L17)
 - [AdminPanelProvider.php:67-70](file://app/Providers/Filament/AdminPanelProvider.php#L67-L70)
+- [AdminPanelProvider.php:84-86](file://app/Providers/Filament/AdminPanelProvider.php#L84-L86)
 - [ItemRequestForm.php:95-151](file://app/Livewire/ItemRequestForm.php#L95-L151)
 - [DeliveryPdfController.php:11-20](file://app/Http/Controllers/DeliveryPdfController.php#L11-L20)
-- [document.blade.php:4-7](file://resources/views/item-requests/document.blade.php#L4-L7)
+- [StockTransactionReportPdfController.php:12-31](file://app/Http/Controllers/StockTransactionReportPdfController.php#L12-L31)
+- [StockTransactionReportExcelController.php:12-36](file://app/Http/Controllers/StockTransactionReportExcelController.php#L12-L36)
 
 ## Detailed Component Analysis
 
@@ -506,22 +560,117 @@ A comprehensive professional document template featuring:
 - [delivery-note.blade.php:1-21](file://resources/views/pdf/delivery-note.blade.php#L1-L21)
 - [document.blade.php:1-332](file://resources/views/deliveries/document.blade.php#L1-L332)
 
-#### Database Schema and Persistence
-Both systems maintain separate but parallel database structures:
+### Stock Transaction Report System
 
-##### Item Requests Tables
-- **ItemRequests table**: Primary key, unique code, requester name, nullable division reference, optional note, default pending status, timestamps, and index on status
-- **ItemRequestLines table**: Foreign key to ItemRequests, foreign UUID to Items, decimal quantity, optional note, timestamps, and unique constraint on request+item pair
+#### StockTransactionReportPdfController
+The stock transaction report PDF controller generates comprehensive inventory movement reports in A4 landscape format:
 
-##### Delivery Tables
-- **Deliveries table**: Primary key, auto-generated code, warehouse reference, recipient name, delivery date, status, note, user references, timestamps
-- **DeliveryLines table**: Foreign key to Deliveries, foreign key to Items, decimal quantity, optional note, timestamps
+Key features:
+- **Filter Support**: Accepts division, type, warehouse, item, vendor, production batch, date range, and search parameters
+- **Professional Output**: Generates A4 landscape PDFs with comprehensive stock movement data
+- **Indonesian Localization**: All dates, numbers, and text formatted for Indonesian locale
+- **File Naming**: Creates timestamped filenames like "Laporan-Transaksi-Stok-YYYYMMDD-HHMMSS.pdf"
 
-These migrations establish the core relational structure for both request and delivery workflows.
+Implementation details:
+- Uses `StockTransactionReportService` to build comprehensive report data
+- Leverages Barryvdh DomPDF facade for PDF generation
+- Sets A4 landscape paper orientation for better data presentation
+- Streams PDF directly to browser with appropriate headers
 
 **Section sources**
-- [2026_11_19_000007_create_item_requests_table.php:14-27](file://database/migrations/2026_11_19_000007_create_item_requests_table.php#L14-L27)
-- [2026_11_19_000008_create_item_request_lines_table.php:14-27](file://database/migrations/2026_11_19_000008_create_item_request_lines_table.php#L14-L27)
+- [StockTransactionReportPdfController.php:10-32](file://app/Http/Controllers/StockTransactionReportPdfController.php#L10-L32)
+
+#### StockTransactionReportExcelController
+The stock transaction report Excel controller generates professional spreadsheet reports with styled formatting:
+
+Key features:
+- **Dual Format Support**: Complements the PDF controller with Excel export capability
+- **Styled Output**: Uses OpenSpout library for professional Excel formatting
+- **Filter Preservation**: Maintains all filter parameters from the original request
+- **Streaming Response**: Efficiently streams large datasets without memory issues
+
+Implementation details:
+- Uses both `StockTransactionReportService` and `StockTransactionReportExcelService`
+- Implements `response()->streamDownload()` for efficient file streaming
+- Sets proper MIME type for Excel files
+- Creates descriptive filenames with timestamps
+
+**Section sources**
+- [StockTransactionReportExcelController.php:10-37](file://app/Http/Controllers/StockTransactionReportExcelController.php#L10-L37)
+
+#### StockTransactionReportService
+The core service class handles all data processing, filtering, and summarization for stock transaction reports:
+
+Core functionality:
+- **Comprehensive Filtering**: Supports division, type, warehouse, item, vendor, production batch, date range, and search filters
+- **Eager Loading**: Optimizes database queries by loading related entities efficiently
+- **Data Summarization**: Calculates totals, counts, and grouped summaries by type and warehouse
+- **Localization**: Formats dates and labels using Indonesian locale
+- **Search Capability**: Searches across item codes, names, warehouse names, vendor names, and batch codes
+
+Key methods:
+- `query()`: Builds filtered database queries with eager loading
+- `build()`: Assembles complete report data structure with all summaries and metadata
+- Private helper methods for type summaries, warehouse summaries, and label generation
+
+**Section sources**
+- [StockTransactionReportService.php:20-261](file://app/Services/StockTransactionReportService.php#L20-L261)
+
+#### StockTransactionReportExcelService
+The Excel service generates professionally styled spreadsheet files matching the PDF report structure:
+
+Key features:
+- **Professional Styling**: Uses OpenSpout styles for headers, sections, and data formatting
+- **Consistent Layout**: Matches the PDF report structure with identical sections and data organization
+- **Indonesian Formatting**: Applies Indonesian date and number formatting throughout
+- **Column Width Optimization**: Pre-configures column widths for optimal readability
+
+Implementation details:
+- Defines style constants for consistent visual appearance
+- Creates structured sections: report identity, type summaries, warehouse summaries, and detailed movements
+- Uses specialized styles for quantities, counts, dates, and section headers
+- Handles empty states with appropriate messaging
+
+**Section sources**
+- [StockTransactionReportExcelService.php:19-330](file://app/Services/StockTransactionReportExcelService.php#L19-L330)
+
+#### Stock Transaction Report Blade Template
+The PDF template provides a comprehensive A4 landscape layout for stock transaction reports:
+
+Template features:
+- **Professional Header**: Company branding with RSV Core System logo and report title
+- **Metadata Section**: Displays all applied filters in a structured layout
+- **Summary Sections**: Type-based and warehouse-based summaries with incoming/outgoing totals
+- **Detailed Movements**: Complete list of stock movements with full context
+- **Footer Information**: Generation timestamp, user attribution, and total counts
+
+Styling characteristics:
+- A4 landscape orientation optimized for wide data tables
+- Professional color scheme with green for incoming and red for outgoing quantities
+- Responsive table layouts with proper column widths
+- Page break handling for long reports
+- Indonesian locale formatting for all dates and numbers
+
+**Section sources**
+- [stock-transaction-report.blade.php:1-403](file://resources/views/pdf/stock-transaction-report.blade.php#L1-L403)
+
+#### InventoryMovement Model
+The InventoryMovement model represents stock movements with comprehensive type classification and relationship management:
+
+Core functionality:
+- **Type Classification**: Defines constants for all movement types (purchase, production, delivery, transfer, adjustment)
+- **Direction Methods**: `isIncoming()` and `isOutgoing()` helpers for movement direction
+- **Quantity Casting**: Decimal precision of 3 places for accurate quantity storage
+- **Rich Relationships**: Links to items, warehouses, production batches, vendors, and other related entities
+
+Key methods:
+- `typeOptions()`: Returns localized labels for all movement types
+- `incomingTypes()` and `outgoingTypes()`: Group movement types by direction
+- `getTypeLabelAttribute()`: Provides localized type labels
+- `getSignedQuantityAttribute()`: Returns signed quantities for balance calculations
+
+**Section sources**
+- [InventoryMovement.php:30-233](file://app/Models/InventoryMovement.php#L30-L233)
 
 ### Example Workflows
 
@@ -587,6 +736,37 @@ Process:
 - [DeliveryPdfController.php:11-20](file://app/Http/Controllers/DeliveryPdfController.php#L11-20)
 - [AdminPanelProvider.php:67-70](file://app/Providers/Filament/AdminPanelProvider.php#L67-L70)
 
+#### Generating Stock Transaction Reports
+Requirements:
+- User must be authenticated
+- Appropriate permissions for stock transaction reports
+
+Access methods:
+- Via Filament admin panel: Navigate to Laporan Transaksi Stok
+- Direct URLs:
+  - PDF: `/admin/laporan/transaksi-stok`
+  - Excel: `/admin/laporan/transaksi-stok/excel`
+
+Process:
+1. Authenticate as admin user
+2. Navigate to stock transaction reports page
+3. Apply desired filters (division, type, warehouse, item, vendor, batch, date range, search)
+4. Choose PDF or Excel format
+5. Download professionally formatted report with Indonesian localization
+
+Features:
+- **PDF Format**: A4 landscape orientation with professional styling
+- **Excel Format**: Styled spreadsheet with consistent sections and formatting
+- **Filter Persistence**: All filters are preserved in generated reports
+- **Indonesian Localization**: Dates, numbers, and text formatted for Indonesian locale
+- **Professional Branding**: RSV Core System logo and company information
+
+**Section sources**
+- [StockTransactionReportPdfController.php:12-31](file://app/Http/Controllers/StockTransactionReportPdfController.php#L12-L31)
+- [StockTransactionReportExcelController.php:12-36](file://app/Http/Controllers/StockTransactionReportExcelController.php#L12-L36)
+- [StockTransactionReportService.php:96-121](file://app/Services/StockTransactionReportService.php#L96-L121)
+- [StockTransactionReportExcelService.php:117-141](file://app/Services/StockTransactionReportExcelService.php#L117-L141)
+
 #### Customizing Document Layouts
 To customize printed documents:
 
@@ -604,17 +784,29 @@ To customize printed documents:
 - Update professional styling classes while maintaining A4 compatibility
 - **Use the centralized `formattedQuantity()` method for all quantity displays**
 
+##### Stock Transaction Report Documents
+- Edit the stock transaction report template to adjust branding, section titles, table layouts, and footer information
+- **Modify the PDF orientation** from landscape to portrait if needed by changing the `setPaper('a4', 'landscape')` call
+- **Update the RSV Core System logo path** in the template header section
+- Customize Excel styling in the `StockTransactionReportExcelService` class
+- **Adjust quantity formatting** using the centralized `Number::format()` method with Indonesian locale
+- **Modify filter options** in the `StockTransactionReportService` to add new filtering capabilities
+
 Guidelines:
 - Keep print styles separate from screen styles
 - Ensure A4 page sizing and margins remain consistent
 - Test long lists of lines to verify pagination behavior
 - **Use the centralized quantity formatting method for all quantity displays**
 - **Consider implementing similar smart logo selection logic for other document types**
+- **Maintain Indonesian locale formatting consistency across all document types**
 
 **Section sources**
 - [document.blade.php:1-401](file://resources/views/item-requests/document.blade.php#L1-L401)
 - [document.blade.php:1-332](file://resources/views/deliveries/document.blade.php#L1-L332)
+- [stock-transaction-report.blade.php:1-403](file://resources/views/pdf/stock-transaction-report.blade.php#L1-L403)
 - [item-request.blade.php:1-21](file://resources/views/pdf/item-request.blade.php#L1-L21)
+- [StockTransactionReportPdfController.php:28-30](file://app/Http/Controllers/StockTransactionReportPdfController.php#L28-L30)
+- [StockTransactionReportExcelService.php:117-141](file://app/Services/StockTransactionReportExcelService.php#L117-L141)
 
 #### Live Preview Functionality
 After submission:
@@ -663,7 +855,7 @@ Integration points:
 - [ItemRequestFormTest.php:224-269](file://tests/Feature/ItemRequestFormTest.php#L224-L269)
 
 ## Dependency Analysis
-High-level dependencies span both item request and delivery note systems with integrated branding assets:
+High-level dependencies span all three document generation systems with integrated branding assets:
 
 ### Item Request Dependencies
 - Routes depend on Livewire component and controller classes
@@ -680,6 +872,15 @@ High-level dependencies span both item request and delivery note systems with in
 - Templates depend on Delivery and DeliveryLine models
 - **Professional branding depends on RSV Core System logo assets**
 - **Quantity formatting uses centralized `formattedQuantity()` method**
+
+### Stock Transaction Report Dependencies
+- Filament routes depend on both PDF and Excel controllers
+- Controllers depend on `StockTransactionReportService` and respective output services
+- PDF generation relies on Barryvdh DomPDF package
+- Excel generation relies on OpenSpout library
+- Templates depend on InventoryMovement model and relationships
+- **Professional branding depends on RSV Core System logo assets**
+- **Indonesian locale formatting uses Laravel's Number and Carbon helpers**
 
 ```mermaid
 graph LR
@@ -700,27 +901,45 @@ DeliveryController --> DeliveryPdfView["pdf.delivery-note.blade.php"]
 DeliveryPdfView --> DeliverySharedDoc["deliveries.document.blade.php"]
 DeliverySharedDoc --> BrandAssets
 end
+subgraph "Stock Transaction Report System"
+StockRoutes["AdminPanelProvider.php"] --> StockPdfController["StockTransactionReportPdfController.php"]
+StockRoutes --> StockExcelController["StockTransactionReportExcelController.php"]
+StockPdfController --> StockService["StockTransactionReportService.php"]
+StockExcelController --> StockService
+StockService --> StockModels["InventoryMovement.php"]
+StockPdfController --> StockPdfView["pdf.stock-transaction-report.blade.php"]
+StockExcelController --> StockExcelService["StockTransactionReportExcelService.php"]
+StockPdfView --> BrandAssets
+StockExcelService --> BrandAssets
+end
 ItemSharedDoc --> FormattedQty["formattedQuantity() methods"]
 DeliverySharedDoc --> FormattedQty
+StockPdfView --> FormattedQty
+StockExcelService --> FormattedQty
 ```
 
 **Diagram sources**
 - [web.php:11-17](file://routes/web.php#L11-L17)
 - [AdminPanelProvider.php:67-70](file://app/Providers/Filament/AdminPanelProvider.php#L67-L70)
+- [AdminPanelProvider.php:84-86](file://app/Providers/Filament/AdminPanelProvider.php#L84-L86)
 - [ItemRequestForm.php:20-22](file://app/Livewire/ItemRequestForm.php#L20-L22)
 - [DeliveryPdfController.php:9-21](file://app/Http/Controllers/DeliveryPdfController.php#L9-L21)
+- [StockTransactionReportPdfController.php:10-32](file://app/Http/Controllers/StockTransactionReportPdfController.php#L10-L32)
+- [StockTransactionReportExcelController.php:10-37](file://app/Http/Controllers/StockTransactionReportExcelController.php#L10-L37)
 - [item-request.blade.php:17-19](file://resources/views/pdf/item-request.blade.php#L17-L19)
 - [delivery-note.blade.php:17-18](file://resources/views/pdf/delivery-note.blade.php#L17-L18)
-- [document.blade.php:4-7](file://resources/views/item-requests/document.blade.php#L4-L7)
+- [stock-transaction-report.blade.php:236-240](file://resources/views/pdf/stock-transaction-report.blade.php#L236-L240)
 
 **Section sources**
 - [web.php:11-17](file://routes/web.php#L11-L17)
 - [AdminPanelProvider.php:67-70](file://app/Providers/Filament/AdminPanelProvider.php#L67-L70)
+- [AdminPanelProvider.php:84-86](file://app/Providers/Filament/AdminPanelProvider.php#L84-L86)
 - [ItemRequestForm.php:210-261](file://app/Livewire/ItemRequestForm.php#L210-L261)
 - [DeliveryPdfController.php:11-20](file://app/Http/Controllers/DeliveryPdfController.php#L11-L20)
+- [StockTransactionReportService.php:25-80](file://app/Services/StockTransactionReportService.php#L25-L80)
 
 ## Performance Considerations
-Both systems implement performance optimizations with efficient branding integration:
+All three systems implement performance optimizations with efficient branding integration:
 
 ### Item Request System
 - Live search limits results to ten items and scopes to active items to reduce payload size
@@ -738,15 +957,25 @@ Both systems implement performance optimizations with efficient branding integra
 - **Centralized quantity formatting eliminates redundant calculations**
 - **Direct logo path resolution avoids unnecessary file system operations**
 
+### Stock Transaction Report System
+- **Efficient Query Building**: Uses Laravel's query builder with `when()` clauses for conditional filtering
+- **Eager Loading Optimization**: Loads all necessary relationships in a single query to prevent N+1 problems
+- **Memory-Efficient Processing**: Services process large datasets without loading everything into memory
+- **Streaming Responses**: Both PDF and Excel responses stream data efficiently
+- **Optimized Excel Generation**: Uses OpenSpout's streaming writer for large datasets
+- **Indonesian Locale Caching**: Localized formatting benefits from Laravel's caching mechanisms
+
 Recommendations:
 - Cache frequently accessed lookup data such as active items and divisions if traffic increases
 - Consider background jobs for large PDF generations if many concurrent requests occur
 - Monitor query performance for search and list operations
 - **Leverage the centralized quantity formatting method for consistent performance across all display contexts**
 - **Consider caching logo paths if multiple document types require similar logo selection logic**
+- **Monitor Excel generation performance for large datasets and consider pagination if needed**
+- **Implement database indexes for frequently filtered columns in stock transaction reports**
 
 ## Troubleshooting Guide
-Common issues and resolutions for both systems:
+Common issues and resolutions for all three document generation systems:
 
 ### Item Request Issues
 - Form does not submit:
@@ -787,6 +1016,31 @@ Common issues and resolutions for both systems:
   - Verify delivery line quantities are properly set
   - Check locale configuration for number formatting
 
+### Stock Transaction Report Issues
+- PDF returns 404 Not Found:
+  - Verify user is authenticated and has appropriate permissions
+  - Check that the route is properly registered in Filament provider
+- Excel file corrupted or unreadable:
+  - Verify OpenSpout library is properly installed
+  - Check file permissions for temporary storage
+  - Ensure proper MIME type headers are set
+- Report data missing or incomplete:
+  - Verify database connections and table structures
+  - Check that filter parameters are properly passed to the service
+  - Ensure all required relationships are loaded in the query
+- **Indonesian locale formatting issues:**
+  - Verify Indonesian language pack is installed and enabled
+  - Check that Carbon and Number helpers are using the correct locale
+  - Ensure timezone settings are properly configured
+- **Performance issues with large datasets:**
+  - Monitor memory usage during Excel generation
+  - Consider implementing pagination for very large datasets
+  - Check database query performance and add indexes if needed
+- **PDF layout problems:**
+  - Verify A4 landscape orientation is properly set
+  - Check CSS compatibility with DomPDF engine
+  - Ensure long text content is properly wrapped or truncated
+
 Relevant test cases:
 - Public form renders correctly
 - Multiple items are saved and displayed
@@ -801,39 +1055,48 @@ Relevant test cases:
 - Guest users are redirected to login for delivery PDF access
 - Delivery documents contain expected content and formatting
 - **RSV Core System branding is properly integrated in both document types**
+- **Authenticated users can download stock transaction reports in both PDF and Excel formats**
+- **Stock transaction reports properly filter and summarize inventory movements**
+- **Excel reports match PDF sections and maintain professional styling**
+- **Indonesian locale formatting works correctly across all document types**
 
 **Section sources**
 - [ItemRequestFormTest.php:22-271](file://tests/Feature/ItemRequestFormTest.php#L22-L271)
 - [ItemRequestPdfTest.php:17-108](file://tests/Feature/ItemRequestPdfTest.php#L17-L108)
 - [DeliveryPdfTest.php:22-76](file://tests/Feature/DeliveryPdfTest.php#L22-L76)
+- [StockTransactionReportTest.php:30-335](file://tests/Feature/StockTransactionReportTest.php#L30-L335)
 
 ## Conclusion
-The Document Generation module provides a comprehensive, robust solution for creating professional PDF documents across two distinct workflows: item requests and delivery notes, now enhanced with integrated RSV Core System branding. 
+The Document Generation module provides a comprehensive, robust solution for creating professional documents across three distinct workflows: item requests, delivery notes, and stock transaction reports, all enhanced with integrated RSV Core System branding and consistent formatting standards. 
 
 ### Key Achievements
 
-**Dual PDF Generation Systems:**
+**Triple Document Generation Systems:**
 - **Item Request System**: Public-facing form with live preview, validation, and signed PDF generation
 - **Delivery Note System**: Professional shipping documents with authentication and status-based access control
+- **Stock Transaction Report System**: Comprehensive inventory movement reports available in both PDF and Excel formats with professional styling
 
 **Consistent Quality Standards:**
 - **Professional Templates**: A4-formatted documents with proper branding, typography, and layout
 - **Unified Quantity Formatting**: Centralized `formattedQuantity()` methods ensure consistent number presentation across all contexts
-- **Localization Support**: Numbers adapt to application locale settings for international compatibility
+- **Localization Support**: Numbers adapt to application locale settings with Indonesian language support
 - **RSV Core System Branding**: Intelligent logo selection that automatically chooses between print-optimized and screen-optimized variants based on output mode
+- **Dual-Format Export**: Stock transaction reports available in both PDF (A4 landscape) and Excel formats with consistent styling
 
 **Security and Access Control:**
 - **Signed URLs**: Secure sharing for public item requests
-- **Authentication**: Protected access for delivery notes requiring admin privileges
+- **Authentication**: Protected access for delivery notes and stock transaction reports requiring admin privileges
 - **Status Validation**: Business logic prevents inappropriate PDF generation
+- **Permission-Based Access**: Role-based access control for sensitive financial reports
 
 **Technical Excellence:**
-- **Efficient Querying**: Eager loading and optimized database operations
+- **Efficient Querying**: Eager loading and optimized database operations across all systems
 - **Reusable Components**: Shared template patterns and centralized formatting logic
-- **Comprehensive Testing**: Extensive test coverage for both systems
+- **Comprehensive Testing**: Extensive test coverage for all three document generation systems
 - **Maintainable Architecture**: Clear separation of concerns and modular design
 - **Smart Branding Integration**: Automated logo selection logic that optimizes output quality for different use cases
+- **Professional Styling**: Consistent visual design across all document types with Indonesian locale formatting
 
-The recent enhancement introducing consistent quantity formatting through centralized `formattedQuantity()` methods and intelligent RSV Core System logo selection ensures uniform presentation across all display contexts including web interfaces, PDFs, and share messages. The smart logo selection logic automatically chooses between print-optimized (`rsv-core-system-mark-print.svg`) and screen-optimized (`rsv-core-system-mark-on-light.svg`) variants based on the output mode, leveraging Laravel's localization capabilities to provide culturally appropriate number formatting while maintaining code consistency and performance.
+The recent enhancement introducing the Stock Transaction Report system demonstrates the scalability of the document generation architecture, providing both PDF and Excel formats with professional styling, Indonesian locale formatting, and comprehensive filtering capabilities. The system maintains consistency with existing document types through shared patterns like centralized quantity formatting, RSV Core System branding integration, and professional template structures.
 
-Both systems demonstrate production-ready implementation with thorough testing, professional output quality, scalable architecture suitable for enterprise environments, and integrated branding that enhances visual identity across all generated documents.
+All three systems demonstrate production-ready implementation with thorough testing, professional output quality, scalable architecture suitable for enterprise environments, and integrated branding that enhances visual identity across all generated documents. The unified approach to quantity formatting, logo selection, and localization ensures consistent user experience regardless of which document type is generated.

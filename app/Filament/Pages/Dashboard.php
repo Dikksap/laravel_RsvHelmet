@@ -12,4 +12,12 @@ class Dashboard extends BaseDashboard
     {
         return 1;
     }
+
+    /**
+     * @return array<string>
+     */
+    public function getPageClasses(): array
+    {
+        return ['fi-page-dashboard'];
+    }
 }

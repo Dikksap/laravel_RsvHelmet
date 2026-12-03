@@ -188,6 +188,7 @@ class ProductionOutputService
             'type' => InventoryMovement::TYPE_IN_PRODUCTION,
             'item_id' => $item->getKey(),
             'warehouse_id' => $setting['output_warehouse_id'],
+            'division_id' => $divisionId,
             'material_warehouse_id' => $setting['material_warehouse_id'],
             'quantity' => $quantity,
             'production_batch_id' => $batchId,
